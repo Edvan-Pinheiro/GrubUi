@@ -1,0 +1,661 @@
+{
+    "control": [
+        {
+            "VTOY_DEFAULT_MENU_MODE": "1"
+        },
+        {
+            "VTOY_WIN11_BYPASS_CHECK": "1"
+        },
+        {
+            "VTOY_TREE_VIEW_MENU_STYLE": "1"
+        },
+        {
+            "VTOY_MENU_LANGUAGE": "en_US"
+        }
+    ],
+    "theme": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "theme_legacy": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "theme_uefi": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "theme_ia32": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "theme_aa64": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "theme_mips": {
+        "file": "/ventoy/theme/grubui_boots/theme.txt",
+        "gfxmode": "max",
+        "display_mode": "GUI",
+        "fonts": [
+            "/ventoy/theme/grubui_boots/inter_bold_36.pf2",
+            "/ventoy/theme/grubui_boots/inter_bold_20.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_24.pf2",
+            "/ventoy/theme/grubui_boots/inter_regular_18.pf2",
+            "/ventoy/theme/grubui_boots/unifont-regular-16.pf2"
+        ],
+        "ventoy_left": "4%",
+        "ventoy_top": "95%",
+        "ventoy_color": "#38BDF8"
+    },
+    "menu_class": [
+        {
+            "key": "steamos",
+            "class": "steamos"
+        },
+        {
+            "key": "SteamOS",
+            "class": "steamos"
+        },
+        {
+            "key": "garuda",
+            "class": "garuda"
+        },
+        {
+            "key": "elementary",
+            "class": "elementary"
+        },
+        {
+            "key": "Rocky-",
+            "class": "rocky"
+        },
+        {
+            "key": "rocky",
+            "class": "rocky"
+        },
+        {
+            "key": "AlmaLinux",
+            "class": "almalinux"
+        },
+        {
+            "key": "almalinux",
+            "class": "almalinux"
+        },
+        {
+            "key": "gentoo",
+            "class": "gentoo"
+        },
+        {
+            "key": "void-live",
+            "class": "void"
+        },
+        {
+            "key": "voidlinux",
+            "class": "void"
+        },
+        {
+            "key": "parrot",
+            "class": "parrot"
+        },
+        {
+            "key": "Parrot",
+            "class": "parrot"
+        },
+        {
+            "key": "proxmox",
+            "class": "proxmox"
+        },
+        {
+            "key": "FreeBSD",
+            "class": "freebsd"
+        },
+        {
+            "key": "freebsd",
+            "class": "freebsd"
+        },
+        {
+            "key": "archlinux",
+            "class": "arch"
+        },
+        {
+            "key": "arch",
+            "class": "arch"
+        },
+        {
+            "key": "nixos",
+            "class": "nixos"
+        },
+        {
+            "key": "omarchy",
+            "class": "omarchy"
+        },
+        {
+            "key": "linuxmint",
+            "class": "linuxmint"
+        },
+        {
+            "key": "debian",
+            "class": "debian"
+        },
+        {
+            "key": "Fedora",
+            "class": "fedora"
+        },
+        {
+            "key": "fedora",
+            "class": "fedora"
+        },
+        {
+            "key": "cachyos",
+            "class": "cachyos"
+        },
+        {
+            "key": "pop-os",
+            "class": "popos"
+        },
+        {
+            "key": "Zorin",
+            "class": "zorin"
+        },
+        {
+            "key": "linux-lite",
+            "class": "linuxlite"
+        },
+        {
+            "key": "BookwormPup",
+            "class": "puppy"
+        },
+        {
+            "key": "puppy",
+            "class": "puppy"
+        },
+        {
+            "key": "alpine",
+            "class": "alpine"
+        },
+        {
+            "key": "live-server",
+            "class": "ubuntuserver"
+        },
+        {
+            "key": "antiX",
+            "class": "antix"
+        },
+        {
+            "key": "antix",
+            "class": "antix"
+        },
+        {
+            "key": "lubuntu",
+            "class": "lubuntu"
+        },
+        {
+            "key": "MX-",
+            "class": "mx"
+        },
+        {
+            "key": "mx-",
+            "class": "mx"
+        },
+        {
+            "key": "ubuntu",
+            "class": "ubuntu"
+        },
+        {
+            "key": "TrueNAS",
+            "class": "truenas"
+        },
+        {
+            "key": "bazzite",
+            "class": "bazzite"
+        },
+        {
+            "key": "kali",
+            "class": "kali"
+        },
+        {
+            "key": "manjaro",
+            "class": "manjaro"
+        },
+        {
+            "key": "endeavour",
+            "class": "endeavouros"
+        },
+        {
+            "key": "opensuse",
+            "class": "opensuse"
+        },
+        {
+            "key": "minios",
+            "class": "minios"
+        },
+        {
+            "key": "tails",
+            "class": "tails"
+        },
+        {
+            "key": "FydeOS",
+            "class": "fydeos"
+        },
+        {
+            "key": "PhoenixOS",
+            "class": "phoenixos"
+        },
+        {
+            "key": "clonezilla",
+            "class": "clonezilla"
+        },
+        {
+            "key": "gparted",
+            "class": "gparted"
+        },
+        {
+            "key": "rescuezilla",
+            "class": "rescuezilla"
+        },
+        {
+            "key": "systemrescue",
+            "class": "systemrescue"
+        },
+        {
+            "key": "grml",
+            "class": "grml"
+        },
+        {
+            "key": "super_grub2",
+            "class": "supergrub2"
+        },
+        {
+            "key": "mt86plus",
+            "class": "memtest86+"
+        },
+        {
+            "key": "memtest",
+            "class": "memtest86+"
+        },
+        {
+            "key": "Sergei",
+            "class": "strelec"
+        },
+        {
+            "key": "Active@_Data_Studio",
+            "class": "active"
+        },
+        {
+            "key": "Windows_11",
+            "class": "windows11"
+        },
+        {
+            "key": "Win11",
+            "class": "windows11"
+        },
+        {
+            "key": "Windows_10",
+            "class": "windows10"
+        },
+        {
+            "key": "Win10",
+            "class": "windows10"
+        },
+        {
+            "key": "Mini_Windows_10",
+            "class": "windows10"
+        },
+        {
+            "key": "Windows_8",
+            "class": "windows8"
+        },
+        {
+            "key": "Windows_7",
+            "class": "windows7"
+        },
+        {
+            "key": "windows_vista",
+            "class": "windowsvista"
+        },
+        {
+            "key": "windows_xp",
+            "class": "windowsxp"
+        },
+        {
+            "dir": "/OSimages/Linux",
+            "class": "linux"
+        },
+        {
+            "dir": "/OSimages/Windows",
+            "class": "windows10"
+        },
+        {
+            "dir": "/OSimages",
+            "class": "osimages"
+        },
+        {
+            "key": "WinPE11_10_Sergei_Strelec",
+            "class": "strelec"
+        },
+        {
+            "key": "debian-live",
+            "class": "debian"
+        },
+        {
+            "key": "Fedora-Workstation",
+            "class": "fedora"
+        },
+        {
+            "key": "Zorin-OS",
+            "class": "zorin"
+        },
+        {
+            "key": "BookwormPup64",
+            "class": "puppy"
+        },
+        {
+            "key": "TrueNAS-SCALE",
+            "class": "truenas"
+        },
+        {
+            "key": "kali-linux",
+            "class": "kali"
+        },
+        {
+            "key": "Windows_8.1",
+            "class": "windows8"
+        },
+        {
+            "dir": "/Programas_Windows",
+            "class": "utility"
+        },
+        {
+            "dir": "/Programas_Portateis",
+            "class": "utility"
+        },
+        {
+            "dir": "/Antivirus",
+            "class": "antivirus"
+        },
+        {
+            "key": "boot.wim",
+            "class": "windows10"
+        },
+        {
+            "key": "boot.iso",
+            "class": "iso"
+        },
+        {
+            "dir": "/VHD",
+            "class": "vhd"
+        },
+        {
+            "key": ".vhd",
+            "class": "vtoyvhd"
+        },
+        {
+            "dir": "/Backup_and_Recovery",
+            "class": "backup"
+        },
+        {
+            "dir": "/Antivirus/Malwarebytes",
+            "class": "malwarebytes"
+        },
+        {
+            "dir": "/Backup_and_Recovery/Acronis_Cyber_Backup",
+            "class": "acronisbackup"
+        },
+        {
+            "dir": "/Backup_and_Recovery/Acronis_True_Image",
+            "class": "acronistrueimage"
+        },
+        {
+            "dir": "/Backup_and_Recovery/AOMEI_Backupper",
+            "class": "aomeibackupper"
+        },
+        {
+            "dir": "/Backup_and_Recovery/EaseUS_Data_Recovery_Wizard",
+            "class": "easeusdatarecovery"
+        },
+        {
+            "dir": "/Backup_and_Recovery/EaseUS_Todo_Backup",
+            "class": "easeustodobackup"
+        },
+        {
+            "dir": "/Backup_and_Recovery/Elcomsoft_System_Recovery",
+            "class": "elcomsoft"
+        },
+        {
+            "dir": "/Backup_and_Recovery/Macrium_Reflect",
+            "class": "macriumreflect"
+        },
+        {
+            "dir": "/Backup_and_Recovery/MiniTool_Power_Data_Recovery",
+            "class": "minitoolpowerdatarecovery"
+        },
+        {
+            "dir": "/Backup_and_Recovery/MiniTool_ShadowMaker",
+            "class": "minitoolshadowmaker"
+        },
+        {
+            "dir": "/Backup_and_Recovery/OO_BlueCon",
+            "class": "OO"
+        },
+        {
+            "dir": "/Backup_and_Recovery/Symantec_Ghost",
+            "class": "ghost"
+        },
+        {
+            "dir": "/Boot_Repair",
+            "class": "bootrepair"
+        },
+        {
+            "dir": "/Boot_Repair/BootIt_Bare_Metal",
+            "class": "bootitbaremetal"
+        },
+        {
+            "dir": "/Boot_Repair/Boot_Repair_Disk",
+            "class": "bootrepairdisk"
+        },
+        {
+            "dir": "/Boot_Repair/EasyUEFI",
+            "class": "easyuefi"
+        },
+        {
+            "dir": "/Boot_Repair/Rescatux",
+            "class": "rescatux"
+        },
+        {
+            "dir": "/Boot_Repair/Super_GRUB2_Disk",
+            "class": "linux"
+        },
+        {
+            "dir": "/Diagnostic_Tools",
+            "class": "diagnostics"
+        },
+        {
+            "dir": "/Diagnostic_Tools/HDAT2",
+            "class": "hdat2"
+        },
+        {
+            "dir": "/Diagnostic_Tools/MemTest86+",
+            "class": "memtest86+"
+        },
+        {
+            "dir": "/Diagnostic_Tools/Spinrite",
+            "class": "spinrite"
+        },
+        {
+            "dir": "/Diagnostic_Tools/Ultimate_BootCD",
+            "class": "ubcd"
+        },
+        {
+            "dir": "/Diagnostic_Tools/MemTest86",
+            "class": "memtest86"
+        },
+        {
+            "dir": "/Partition_Tools",
+            "class": "partitions"
+        },
+        {
+            "dir": "/Partition_Tools/Acronis_Disk_Director",
+            "class": "acronisdiskdirector"
+        },
+        {
+            "dir": "/Partition_Tools/AOMEI_Partition_Assistant",
+            "class": "aomeipartitionassistant"
+        },
+        {
+            "dir": "/Partition_Tools/DiskGenius",
+            "class": "diskgenius"
+        },
+        {
+            "dir": "/Partition_Tools/EaseUS_Partition_Master",
+            "class": "easeuspartitionmaster"
+        },
+        {
+            "dir": "/Partition_Tools/MiniTool_Partition_Wizard",
+            "class": "minitoolpartitionwizard"
+        },
+        {
+            "dir": "/Partition_Tools/NIUBI_Partition_Editor",
+            "class": "niubi"
+        },
+        {
+            "dir": "/Partition_Tools/Paragon_Hard_Disk_Manager",
+            "class": "paragonharddiskmanager"
+        },
+        {
+            "dir": "/Partition_Tools/Parted_Magic",
+            "class": "partedmagic"
+        },
+        {
+            "dir": "/Partition_Tools/ShredOS",
+            "class": "shredos"
+        },
+        {
+            "dir": "/Password_Removal",
+            "class": "passwords"
+        },
+        {
+            "dir": "/Password_Removal/Jayro's_Lockpick",
+            "class": "lockpick"
+        },
+        {
+            "dir": "/Windows_Recovery",
+            "class": "recovery"
+        },
+        {
+            "dir": "/Windows_Recovery/Windows_08_Recovery",
+            "class": "windows8"
+        },
+        {
+            "dir": "/Windows_Recovery/Windows_10_Recovery",
+            "class": "windows10"
+        },
+        {
+            "dir": "/Windows_Recovery/Windows_11_Recovery",
+            "class": "windows11"
+        }
+    ],
+    "menu_alias": [
+        {
+            "dir": "/OSimages",
+            "alias": "OS Images"
+        },
+        {
+            "dir": "/OSimages/Linux",
+            "alias": "Linux Distributions"
+        },
+        {
+            "dir": "/OSimages/Windows",
+            "alias": "Windows Installers"
+        },
+        {
+            "dir": "/OSimages/WinPE_Rescue",
+            "alias": "WinPE Rescue"
+        },
+        {
+            "dir": "/OSimages/Boot_Tools",
+            "alias": "Boot Diagnostic Tools"
+        }
+    ],
+    "menu_tip": {
+        "left": "4%",
+        "top": "81%",
+        "color": "#E2E8F0",
+        "tips": [
+            {
+                "dir": "/OSimages",
+                "tip": "Operating systems, WinPE rescue environments, and boot utilities."
+            },
+            {
+                "dir": "/OSimages/Linux",
+                "tip": "Bootable Linux distributions and live environments."
+            },
+            {
+                "dir": "/OSimages/Windows",
+                "tip": "Windows installation media."
+            },
+            {
+                "dir": "/OSimages/WinPE_Rescue",
+                "tip": "Windows PE rescue and recovery environments."
+            },
+            {
+                "dir": "/OSimages/Boot_Tools",
+                "tip": "Hardware diagnostics, partitioning, cloning, and boot repair tools."
+            }
+        ]
+    }
+}

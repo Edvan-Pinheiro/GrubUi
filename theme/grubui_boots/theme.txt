@@ -1,0 +1,173 @@
+# GrubUi-Boots — Modern Dark Cyber-Blue Theme (Universal 1024x768..4K | Inter + 9-Slice HUD + Diagonal Preview)
+# Fonts: Inter Bold 36, Inter Bold 20, Inter Regular 24, Inter Regular 18 | Icons: 48x48 (from 64x64 RGBA) + 128x128 preview
+
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#050A14"
+message-font: "Inter Regular 18"
+message-color: "#CBD5E1"
+terminal-font: "Unifont Regular 16"
+terminal-box: "terminal_box_*.png"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
+# Dynamic diagonal system wallpaper panel (placed first for clean Z-order)
++ image {
+  id = "__grubui_preview_bg__"
+  left = 55%
+  top = 0%
+  width = 45%
+  height = 100%
+}
+
+# Title top-left
++ label {
+  id = "__grubui_title__"
+  left = 4%
+  top = 4%
+  width = 50%
+  height = 48
+  text = "GrubUi"
+  font = "Inter Bold 36"
+  color = "#F8FAFC"
+  align = "left"
+}
+
+# Procedural 60 FPS Stick Man animation (96 KiB RAM, zero PNG)
++ image {
+  id = "__grubui_stickman__"
+  left = 20%
+  top = 2%
+  width = 256
+  height = 96
+}
+
+# Ventoy top status indicators
++ hbox {
+  left = 4%
+  top = 10%
+  width = 24%
+  height = 24
+  + label { text = "@VTOY_ISO_RAW@" font = "Inter Regular 18" color = "#F59E0B" align = "left" }
+}
+
++ hbox {
+  left = 30%
+  top = 10%
+  width = 24%
+  height = 24
+  + label { text = "@VTOY_ISO_UEFI_DRV@" font = "Inter Regular 18" color = "#F59E0B" align = "right" }
+}
+
+# Main boot menu with 9-slice HUD frame, blue selection bar, and scrollbar
++ boot_menu {
+  left = 4%
+  top = 13%
+  width = 50%
+  height = 67%
+  item_font = "Inter Regular 24"
+  item_color = "#94A3B8"
+  selected_item_color = "#FFFFFF"
+  item_height = 68
+  item_spacing = 8
+  icon_width = 48
+  icon_height = 48
+  item_icon_space = 18
+  menu_pixmap_style = "menu_*.png"
+  item_pixmap_style = "item_*.png"
+  selected_item_pixmap_style = "selected_item_*.png"
+  scrollbar = true
+  scrollbar_width = 8
+  scrollbar_thumb = "slider_*.png"
+}
+
+# Compact translucent HUD preview card rendered natively in C (248x216, centered 128x128 icon)
++ label {
+  id = "__grubui_preview_title__"
+  left = 54%+8
+  top = 13%+158
+  width = 248
+  height = 36
+  text = ""
+  font = "Inter Bold 20"
+  color = "#FFFFFF"
+  align = "center"
+}
+
++ image {
+  id = "__grubui_preview_icon__"
+  left = 54%+8
+  top = 13%
+  width = 248
+  height = 216
+}
+
+# Ventoy bottom status indicators
++ hbox {
+  left = 4%
+  top = 81%
+  width = 24%
+  height = 24
+  + label { text = "@VTOY_MEM_DISK@" font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+}
+
++ hbox {
+  left = 30%
+  top = 81%
+  width = 24%
+  height = 24
+  + label { text = "@VTOY_WIMBOOT_MODE@" font = "Inter Regular 18" color = "#38BDF8" align = "right" }
+}
+
+# Countdown timer
++ label {
+  left = 4%
+  top = 84%
+  width = 50%
+  height = 24
+  align = "left"
+  id = "__timeout__"
+  text = "Booting in %d seconds"
+  color = "#94A3B8"
+  font = "Inter Regular 18"
+}
+
+# GRUB2 and Ventoy hotkeys (2 clean lines, integer coordinates only)
++ hbox {
+  top = 88%
+  left = 4%
+  width = 50%
+  height = 24
+  + label { text = "Enter: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Boot  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "E: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Edit  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "C: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Console  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "h: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Help  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "m: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Hash" font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+}
+
++ hbox {
+  top = 91%
+  left = 4%
+  width = 50%
+  height = 24
+  + label { text = "F1: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "MemDisk  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "F2: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Power  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "F3: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Tree  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "F4: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Local  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "F5: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Tools  " font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+  + label { text = "F7: " font = "Inter Regular 18" color = "#38BDF8" align = "left" }
+  + label { text = "Mode" font = "Inter Regular 18" color = "#CBD5E1" align = "left" }
+}

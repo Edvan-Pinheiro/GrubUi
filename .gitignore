@@ -1,0 +1,22 @@
+# Keys & certificates (never commit private keys!)
+*.key
+*.pem
+mok_keys*/
+*.p12
+*.pfx
+
+# Build & temporary artifacts
+build/
+dist/
+*.iso
+*.img
+*.efi
+*.signed
+*.unsigned
+*.log
+*.ppm
+*.mp4
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
