@@ -9,10 +9,10 @@
 ## Option A — Portable GUI Installer (Recommended)
 
 ### Windows 10 / 11
-Double-click `Instalar_GrubUi-Boots_Windows.bat` (auto-elevates UAC and opens the dark cyber-blue WPF installer).
+Double-click `installers/windows/Install-GrubUi-Boots.bat` (auto-elevates UAC and opens the dark cyber-blue WPF installer).
 
 ### Linux
-Run `./Instalar_GrubUi-Boots_Linux.sh` (or double-click `GrubUi-Boots.desktop`). Pass `--cli` or run `sudo ./instalar_grubui_boots_cli_linux.sh` for terminal mode.
+Run `./installers/linux/Install-GrubUi-Boots-GUI.sh` (or double-click `GrubUi-Boots.desktop`). Pass `--cli` or run `sudo ./installers/linux/instalar_grubui_boots_cli_linux.sh` for terminal mode.
 
 Both installers:
 1. **Filter strictly to USB drives** (internal NVMe/SATA system disks are blocked).

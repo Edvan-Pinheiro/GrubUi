@@ -15,32 +15,32 @@
   <a href="https://edvan.org/projetos/grubui/" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/Projeto-edvan.org-0D1117?style=flat-square" alt="Pagina no edvan.org" /></a>
 </p>
 
-Motor grafico de bootloader open-source escrito em **C puro** sobre **GRUB 2.04** e **Ventoy 1.1.19**, entregue com a edicao pronta **GrubUi Boots** para pendrives multiboot e computadores com multiplos sistemas operacionais.
+Motor grafico de bootloader open-source escrito em **C puro** sobre **GRUB 2.04** e **Ventoy 1.1.19**, entregue com o tema **GrubUi Boots** em interface UEFI fullscreen (`1920x1080`) dark obsidian (`#050A14`) e azul ciano (`#38BDF8`) para pendrives multiboot e sistemas multiplos.
 
-Em vez de limpar a tela e piscar preto a cada tecla pressionada, o motor mantem o papel de parede em cache estatico na RAM, atualiza apenas as regioes alteradas (`dirty-rect`) e desenha em C um cartao HUD translucido com icone de 128x128 e painel diagonal dinamico para identificar cada sistema instantaneamente.
+Em vez de apagar a tela e piscar preto a cada tecla pressionada, o motor mantem o papel de parede em cache estatico na RAM, atualiza somente as regioes alteradas (`dirty-rect`), renderiza um personagem **StickMan** procedural a 60 FPS no topo (com cachecol e sabre ciano) e combina um cartao HUD nativo de `248x216` (icone de `128x128`) com um painel direito cortado em diagonal exibindo o papel de parede especifico do sistema selecionado.
 
 ---
 
 ## Como Funciona por Dentro
 
-- **Renderizacao Zero-Flicker (`src/view.c`):** decodifica `background.png` uma unica vez em `s_cached_bg_bitmap`, suprime `grub_cls()` (`black_frames = 0`) e redesenha somente retangulos sujos.
-- **Cartao HUD Nativo em C (`248x216`):** desenha bordas arredondadas, transparencia configuravel e icone centralizado de `128x128` via composicao Porter-Duff `src-over`.
-- **Papeis de Parede Diagonais Dinamicos:** recorte inteiro puro em `view.c` com linha diagonal anti-aliased de 3 px e cache LRU em RAM para `wallpapers/<class>.jpg` (`864x1080` JPEG baseline).
-- **Configuracao em Tempo de Execucao (`src/grubui_config.h`):** leitura direta de `grubui.conf` no boot para ajustar cores, transparencia, raio de borda e velocidade da animacao sem recompilar o binario EFI.
-- **Animacao Procedural em Ponto Fixo (`src/grubui_stickman.h`):** motor em aritmetica Q16.16 sem ponto flutuante e sem quadros PNG externos, ocupando 96 KiB de RAM a 60 FPS.
-- **Suporte Plug-and-Drop:** aceita arquivos `.iso`, `.wim`, `.img` e `.vhd` na raiz ou em subpastas do pendrive Ventoy, com mais de 35 perfis visuais prontos para Linux, Windows e ferramentas de diagnostico.
+- **Renderizacao Zero-Flicker (`src/view.c`):** decodifica `background.png` uma unica vez em `s_cached_bg_bitmap`, suprime `grub_cls()` na navegacao de menus e redesenha apenas os retangulos sujos.
+- **Cartao HUD e Painel Diagonal ja no Frame Inicial:** `grubui_resolve_component_bounds()` calcula a geometria percentual antes do primeiro `canvas_paint`, exibindo imediatamente o cartao `248x216` (`128x128` via Porter-Duff `src-over`) e o corte diagonal com borda ciano anti-aliased de 3 px desde a abertura do menu.
+- **Cache LRU de 32 Slots e Debounce de 100 ms (`src/grubui_config.h`, `src/view.c`):** armazena ate 32 papeis de parede diagonais em RAM, aplica debounce `s_bg_pending` durante rolagem rapida e utiliza caminho direto de copia quando linha e vinheta estao zeradas.
+- **Animacao Procedural em Ponto Fixo (`src/grubui_stickman.h`):** renderiza o StickMan (`256x96`, RGBA8888, 96 KiB em RAM) em aritmetica Q16.16 a 60 FPS com ciclo continuo de 12 segundos (caminhada, golpes de sabre, carga e disparo de feixe ciano), sem quadros PNG externos.
+- **Configuracao em Tempo de Execucao (`theme/grubui_boots/grubui.conf`):** ajusta titulo, cor do cartao de preview, cor da linha diagonal, velocidade e paleta do StickMan sem recompilar o binario EFI (as texturas 9-slice dos menus e rodape seguem `theme.txt` e o pacote do instalador).
+- **Acervo Completo Validado (`theme/` e `src/ventoy_cmd.c`):** 273 icones em `icons/`, 273 icones HD em `icons_big/`, 109 papeis de parede e 95 classes no `ventoy.json`, com classes de modo de boot (`vtoy_normal`, `vtoy_wimboot`, `vtoy_grub2`, `vtoy_memdisk`, `checksum_sha256`, `vtoyret`) alinhadas e suporte plug-and-drop para arquivos `.iso`, `.wim`, `.img` e `.vhd`.
 
 ---
 
 ## Capturas Reais (QEMU UEFI 1920x1080)
 
-| Tema Padrao Ciano Firmware (Ubuntu 26.04) | Tema Customizado Carmesim (Linux Mint 27) |
+| Menu Principal e Windows 11 Diagonal | Submenu de Categorias (`OS Images`) |
 | :---: | :---: |
-| ![GrubUi QEMU UEFI Tema Padrao](./docs/assets/prints/desktop_1.png) | ![GrubUi QEMU UEFI Tema Customizado](./docs/assets/prints/desktop_2.png) |
+| ![GrubUi QEMU UEFI Menu Principal](./docs/assets/prints/01_menu_principal.png) | ![GrubUi QEMU UEFI Submenu de Categorias](./docs/assets/prints/02_submenu_categorias.png) |
 
-| Navegacao por Pastas e Cartao HUD (`OS Images`) |
-| :---: |
-| ![GrubUi QEMU UEFI Navegacao de Pastas](./docs/assets/prints/desktop_3.png) |
+| Modos de Boot Secundarios e Icones Individuais | Ferramentas e Configuracoes Ventoy (`F5: Tools`) |
+| :---: | :---: |
+| ![GrubUi QEMU UEFI Modos de Boot](./docs/assets/prints/03_modo_boot_icones.png) | ![GrubUi QEMU UEFI F5 Tools](./docs/assets/prints/04_tools_configuracoes.png) |
 
 ---
 
@@ -48,9 +48,9 @@ Em vez de limpar a tela e piscar preto a cada tecla pressionada, o motor mantem 
 
 | Camada | Tecnologias e Arquivos |
 | :--- | :--- |
-| **Motor de Bootloader** | C puro, GRUB 2.04 `gfxmenu`, Ventoy 1.1.19 (`src/`, `patches/grubui-boots-ventoy-1.1.19.patch`) |
-| **Instalador Linux** | Python 3, GTK3 (`installers/linux/installer_gui.py`), scripts Bash CLI e GUI |
-| **Instalador Windows** | PowerShell, WPF e Batch (`installers/windows/Install-GrubUi-Boots-GUI.ps1`) |
+| **Motor de Bootloader** | C puro, GRUB 2.04 `gfxmenu`, Ventoy 1.1.19 (`src/`, `patches/grubui-boots-ventoy-1.1.19.patch` cobrindo 13 arquivos) |
+| **Instalador Linux** | Python 3, GTK3 (`installers/linux/installer_gui.py` com leitura JSON via `lsblk -J` e fallback de tema do repositorio), Bash CLI e GUI |
+| **Instalador Windows** | PowerShell, WPF e Batch (`installers/windows/Install-GrubUi-Boots-GUI.ps1`, `Install-GrubUi-Boots.bat`) |
 | **Pipeline de Assets e Build** | Python Pillow (`scripts/build-hd-icons.py`, `scripts/generate-wallpaper.py`), `scripts/build-grub-efi.sh`, `scripts/test-qemu-uefi.sh` |
 
 ---
@@ -59,7 +59,7 @@ Em vez de limpar a tela e piscar preto a cada tecla pressionada, o motor mantem 
 
 ### 1. Instalacao Portatil em Pendrive
 
-Clone o repositorio ou baixe o pacote da Release `v1.0.0`:
+Clone o repositorio ou utilize um pacote de release contendo os binarios Ventoy e a imagem EFI compilada:
 
 ```bash
 git clone https://github.com/Edvan-Pinheiro/GrubUi.git
@@ -88,7 +88,7 @@ Para testar uma imagem ou pendrive em QEMU UEFI em modo somente leitura:
 ./scripts/test-qemu-uefi.sh /dev/sdX
 ```
 
-Consulte [docs/INSTALL_GUIDE.md](./docs/INSTALL_GUIDE.md), [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) e [docs/CUSTOMIZATION.md](./docs/CUSTOMIZATION.md) para detalhes completos de build, Secure Boot (MOK) e personalizacao.
+Consulte [docs/INSTALL_GUIDE.md](./docs/INSTALL_GUIDE.md), [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) e [docs/CUSTOMIZATION.md](./docs/CUSTOMIZATION.md) para detalhes de build, Secure Boot (MOK) e personalizacao.
 
 ---
 

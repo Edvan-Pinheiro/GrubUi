@@ -119,7 +119,7 @@ grubui_config_set_defaults (struct grubui_config *cfg)
   cfg->diag_line_width = 3;
   cfg->diag_line_glow = 1;
   cfg->diag_vignette_strength = 35;
-  cfg->diag_cache_slots = 6;
+  cfg->diag_cache_slots = 32;
   grub_strncpy (cfg->diag_default_wallpaper, "default.jpg",
                 sizeof (cfg->diag_default_wallpaper) - 1);
 

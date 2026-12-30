@@ -8,5 +8,5 @@ if %errorlevel% neq 0 (
     exit /b
 )
 
-start "" powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -STA -File "%~dp0scripts\Install-GrubUi-Boots-GUI.ps1"
+start "" powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -STA -File "%~dp0Install-GrubUi-Boots-GUI.ps1"
 exit /b 0

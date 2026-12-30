@@ -421,7 +421,7 @@ class InstallerWindow(Gtk.Window):
         self.lang = lang
         self.brand = brand
         self.theme_name = "grubui_boots"
-        self.theme_dir = os.path.join(base_dir, "payload", "ventoy", "theme", self.theme_name)
+        self.theme_dir = self._resolve_theme_dir(base_dir)
         self.default_title = "GrubUi"
         win_title = f"{self.default_title} — {self.s['title']}" if lang == "pt" else self.s["title"]
 
@@ -441,11 +441,13 @@ class InstallerWindow(Gtk.Window):
         self.set_resizable(False)
         self.set_position(Gtk.WindowPosition.CENTER)
 
-        ico_path = (
-            os.path.join(base_dir, "payload", "grubui_boots_icon.png")
-            if brand == "grubui" and os.path.exists(os.path.join(base_dir, "payload", "grubui_boots_icon.png"))
-            else os.path.join(base_dir, "payload", "autorun.ico")
-        )
+        icon_candidates = [
+            os.path.join(base_dir, "payload", "grubui_boots_icon.png"),
+            os.path.join(self.theme_dir, "icons_big", "grubui.png"),
+            os.path.join(os.path.dirname(os.path.dirname(base_dir)), "docs", "assets", "icone_512.png"),
+            os.path.join(base_dir, "payload", "autorun.ico"),
+        ]
+        ico_path = next((p for p in icon_candidates if p and os.path.exists(p)), "")
         if os.path.exists(ico_path):
             try:
                 self.set_icon_from_file(ico_path)
@@ -963,7 +965,7 @@ spark_color = {self.spark_hex}
                     recolor_png(os.path.join(self.theme_dir, fn), os.path.join(tmp, fn), acc)
 
         if self.added_menu_classes or self.added_menu_aliases or self.added_menu_tips:
-            vjson_path = os.path.join(self.base_dir, "payload", "ventoy", "ventoy.json")
+            vjson_path = self._resolve_ventoy_json()
             if os.path.exists(vjson_path):
                 with open(vjson_path, "r", encoding="utf-8") as f:
                     vdata = json.load(f)
@@ -1020,7 +1022,7 @@ spark_color = {self.spark_hex}
     def load_classes_list(self, select_cls=None):
         self.cls_store.clear()
         cls_kw = {}
-        vjson_path = os.path.join(self.base_dir, "payload", "ventoy", "ventoy.json")
+        vjson_path = self._resolve_ventoy_json()
         if os.path.exists(vjson_path):
             try:
                 with open(vjson_path, "r", encoding="utf-8") as f:
@@ -1135,7 +1137,7 @@ spark_color = {self.spark_hex}
         dir_key = self.get_dir_for_class(c)
         cur_alias, cur_tip = "", ""
         if dir_key:
-            vjson_path = os.path.join(self.base_dir, "payload", "ventoy", "ventoy.json")
+            vjson_path = self._resolve_ventoy_json()
             if os.path.exists(vjson_path):
                 try:
                     with open(vjson_path, "r", encoding="utf-8") as f:
@@ -1159,11 +1161,35 @@ spark_color = {self.spark_hex}
         self.ent_meta_alias.set_text(cur_alias)
         self.ent_meta_tip.set_text(cur_tip)
 
+    def _resolve_theme_dir(self, base_dir: str) -> str:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(base_dir)))
+        candidates = [
+            os.path.join(base_dir, "payload", "ventoy", "theme", self.theme_name),
+            os.path.join(repo_root, "theme", self.theme_name),
+            os.path.join(base_dir, "theme", self.theme_name),
+        ]
+        for cand in candidates:
+            if os.path.isdir(cand):
+                return cand
+        return candidates[0]
+
+    def _resolve_ventoy_json(self) -> str:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(self.base_dir)))
+        candidates = [
+            os.path.join(self.base_dir, "payload", "ventoy", "ventoy.json"),
+            os.path.join(repo_root, "theme", "ventoy.json"),
+            os.path.join(self.base_dir, "theme", "ventoy.json"),
+        ]
+        for cand in candidates:
+            if os.path.isfile(cand):
+                return cand
+        return candidates[0]
+
     def get_dir_for_class(self, cls_name: str):
         for x in self.added_menu_classes:
             if x.get("class") == cls_name and x.get("dir"):
                 return x["dir"]
-        vjson_path = os.path.join(self.base_dir, "payload", "ventoy", "ventoy.json")
+        vjson_path = self._resolve_ventoy_json()
         if os.path.exists(vjson_path):
             try:
                 with open(vjson_path, "r", encoding="utf-8") as f:
@@ -1352,18 +1378,19 @@ spark_color = {self.spark_hex}
         self.usb_devices = []
         try:
             out = subprocess.check_output(
-                ["lsblk", "-d", "-p", "-n", "-o", "NAME,SIZE,MODEL,SERIAL,TRAN"],
+                ["lsblk", "-J", "-d", "-p", "-n", "-o", "NAME,SIZE,MODEL,SERIAL,TRAN"],
                 text=True,
             )
-            for line in out.splitlines():
-                parts = line.split()
-                if parts and parts[-1] == "usb":
-                    dev = parts[0]
-                    size = parts[1] if len(parts) > 1 else "?"
-                    serial = parts[-2] if len(parts) > 3 else "-"
-                    model = " ".join(parts[2:-2]) if len(parts) > 4 else (parts[2] if len(parts) > 2 else "USB Disk")
-                    self.usb_devices.append((dev, size, model, serial))
-                    self.usb_combo.append_text(f"{dev}  |  {model}  ({size})")
+            data = json.loads(out)
+            for blk in data.get("blockdevices", []):
+                if (blk.get("tran") or "").strip().lower() == "usb":
+                    dev = (blk.get("name") or "").strip()
+                    size = (blk.get("size") or "?").strip()
+                    model = (blk.get("model") or "USB Disk").strip() or "USB Disk"
+                    serial = (blk.get("serial") or "-").strip() or "-"
+                    if dev:
+                        self.usb_devices.append((dev, size, model, serial))
+                        self.usb_combo.append_text(f"{dev}  |  {model}  ({size})")
         except Exception:
             pass
         if self.usb_devices:
@@ -1434,8 +1461,6 @@ spark_color = {self.spark_hex}
             "instalar_grubui_boots_cli_linux.sh",
         )
         cmd = [cli_script, "--device", dev, "--mode", mode, "--part", part, "--fs", fs, "--custom-dir", custom_dir, "--yes"]
-        if self.iso_entry and self.iso_entry.get_text().strip():
-            cmd.extend(["--iso-dir", self.iso_entry.get_text().strip()])
         if os.geteuid() != 0:
             if shutil.which("pkexec"):
                 cmd = ["pkexec"] + cmd

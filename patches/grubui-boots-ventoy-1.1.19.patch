@@ -1,1192 +1,479 @@
---- a/grub-core/normal/menu.c	2026-12-21 14:41:40.797575791 -0300
-+++ b/grub-core/normal/menu.c	2026-12-21 22:15:36.678060358 -0300
-@@ -797,11 +797,25 @@
-   else
-     clear_timeout ();
+diff -ruN a/grub-core/gfxmenu/gfxmenu.c b/grub-core/gfxmenu/gfxmenu.c
+--- a/grub-core/gfxmenu/gfxmenu.c	2026-12-29 23:27:28.823936829 -0300
++++ b/grub-core/gfxmenu/gfxmenu.c	2026-12-29 23:27:28.823829344 -0300
+@@ -125,11 +125,6 @@
+     view->menu_title_offset = grub_zalloc (sizeof (*view->menu_title_offset) * menu->size);
  
-+  grub_uint64_t anim_time = grub_get_time_ms ();
-+
-   while (1)
-     {
-       int c;
-       timeout = grub_menu_get_timeout ();
+   grub_video_set_viewport (0, 0, mode_info.width, mode_info.height);
+-  if (view->double_repaint)
+-    {
+-      grub_video_swap_buffers ();
+-      grub_video_set_viewport (0, 0, mode_info.width, mode_info.height);
+-    }
  
-+      {
-+        grub_uint64_t now = grub_get_time_ms ();
-+        if (now - anim_time >= 16)
-+          {
-+            struct grub_menu_viewer *cur;
-+            anim_time = now;
-+            for (cur = viewers; cur; cur = cur->next)
-+              if (cur->animate_tick)
-+                cur->animate_tick (cur->data);
-+          }
-+      }
-+
-       if (grub_normal_exit_level)
- 	return -1;
+   grub_gfxmenu_view_draw (view);
  
-@@ -1165,7 +1179,26 @@
-       if (2 == e->argc && e->args && e->args[1] && grub_strncmp(e->args[1], "VTOY_RET", 8) == 0)
-         break;
- 
--      grub_cls ();
-+      if (! e->submenu)
-+        {
-+          int is_vtoy_nav = 0;
-+          if (g_ventoy_secondary_menu_on)
-+            is_vtoy_nav = 1;
-+          else if (e->id && grub_strncmp (e->id, "VID_", 4) == 0)
-+            is_vtoy_nav = 1;
-+          else if (e->args && e->args[1] &&
-+                   (grub_strncmp (e->args[1], "VID_", 4) == 0 ||
-+                    grub_strncmp (e->args[1], "VTOY_", 5) == 0))
-+            is_vtoy_nav = 1;
-+          else if (e->sourcecode &&
-+                   (grub_strstr (e->sourcecode, "configfile") != 0 ||
-+                    grub_strstr (e->sourcecode, "vt_dynamic_menu") != 0 ||
-+                    grub_strstr (e->sourcecode, "vt_show_secondary_menu") != 0))
-+            is_vtoy_nav = 1;
-+
-+          if (! is_vtoy_nav)
-+            grub_cls ();
-+        }
- 
-       if (auto_boot)
- 	grub_menu_execute_with_fallback (menu, e, autobooted,
---- a/grub-core/gfxmenu/view.c	2026-12-21 14:41:40.794168185 -0300
-+++ b/grub-core/gfxmenu/view.c	2026-12-21 22:15:36.662102053 -0300
-@@ -36,6 +36,19 @@
- #include <grub/gfxmenu_view.h>
- #include <grub/gui_string_util.h>
- #include <grub/icon_manager.h>
-+
-+extern void grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
-+                                                struct grub_video_bitmap *bmp);
-+
-+static grub_gfxmenu_icon_manager_t g_grubui_big_icon_mgr = 0;
-+
-+/* Static RAM cache for scaled wallpaper across submenu/refresh transitions. */
-+static struct grub_video_bitmap *s_cached_bg_bitmap = 0;
-+static char *s_cached_bg_theme = 0;
-+static int s_cached_bg_w = 0;
-+static int s_cached_bg_h = 0;
-+
-+#include "grubui_stickman.h"
- #include <grub/i18n.h>
- #include <grub/charset.h>
- 
-@@ -136,7 +149,8 @@
-       grub_free (p);
-     }
-   grub_video_bitmap_destroy (view->raw_desktop_image);
--  grub_video_bitmap_destroy (view->scaled_desktop_image);
-+  if (view->scaled_desktop_image != s_cached_bg_bitmap)
-+    grub_video_bitmap_destroy (view->scaled_desktop_image);
-   if (view->terminal_box)
-     view->terminal_box->destroy (view->terminal_box);
-   grub_free (view->terminal_font_name);
-@@ -145,6 +159,11 @@
-   grub_free (view->theme_path);
+@@ -138,6 +133,7 @@
+   instance->fini = grub_gfxmenu_viewer_fini;
+   instance->print_timeout = grub_gfxmenu_print_timeout;
+   instance->clear_timeout = grub_gfxmenu_clear_timeout;
++  instance->animate_tick = grub_gfxmenu_animate_tick;
    if (view->menu_title_offset)
-     grub_free (view->menu_title_offset);
-+  if (g_grubui_big_icon_mgr)
-+    {
-+      grub_gfxmenu_icon_manager_destroy (g_grubui_big_icon_mgr);
-+      g_grubui_big_icon_mgr = 0;
-+    }
-   if (view->canvas)
-     view->canvas->component.ops->destroy (view->canvas);
-   grub_free (view);
-@@ -261,6 +280,560 @@
-     }
- }
+     instance->scroll_chosen_entry = grub_gfxmenu_scroll_chosen_entry;
  
-+struct grubui_preview_refs
+diff -ruN a/grub-core/gfxmenu/grubui_config.h b/grub-core/gfxmenu/grubui_config.h
+--- a/grub-core/gfxmenu/grubui_config.h	1969-12-31 21:00:00.000000000 -0300
++++ b/grub-core/gfxmenu/grubui_config.h	2026-12-29 23:27:29.030862235 -0300
+@@ -0,0 +1,445 @@
++/* GrubUi-Boots — Live Runtime Configuration Parser (grubui.conf) */
++#ifndef GRUBUI_CONFIG_H
++#define GRUBUI_CONFIG_H
++
++#include <grub/types.h>
++#include <grub/misc.h>
++#include <grub/mm.h>
++#include <grub/file.h>
++#include <grub/err.h>
++
++typedef struct grubui_rgb
 +{
-+  grub_gui_component_t bg;
-+  grub_gui_component_t box;
-+  grub_gui_component_t icon;
-+  grub_gui_component_t title;
++  grub_uint8_t r;
++  grub_uint8_t g;
++  grub_uint8_t b;
++} grubui_rgb_t;
++
++struct grubui_config
++{
++  /* [general] */
++  char title_text[128];
++  int show_footer_hints;
++  int show_menu_tips;
++  int show_timeout;
++
++  /* [colors] */
++  grubui_rgb_t accent_color;
++  grubui_rgb_t selection_color;
++  grubui_rgb_t selection_border_color;
++  grubui_rgb_t title_color;
++  grubui_rgb_t item_color;
++  grubui_rgb_t selected_item_color;
++  grubui_rgb_t tip_color;
++  grubui_rgb_t card_bg_color;
++  int card_bg_alpha;
++  int card_border_radius;
++  grubui_rgb_t background_color;
++
++  /* [preview_card] */
++  int preview_enabled;
++  int preview_show_title;
++  int preview_max_title_chars;
++  int preview_icon_size;
++  int preview_card_width;
++  int preview_card_height;
++
++  /* [diagonal_wallpaper] */
++  int diag_enabled;
++  grubui_rgb_t diag_line_color;
++  int diag_line_width;
++  int diag_line_glow;
++  int diag_vignette_strength;
++  int diag_cache_slots;
++  char diag_default_wallpaper[64];
++
++  /* [stickman] */
++  int stick_enabled;
++  int stick_fps;
++  int stick_speed_percent;
++  grubui_rgb_t stick_body_color;
++  grubui_rgb_t stick_head_color;
++  grubui_rgb_t stick_scarf_color;
++  grubui_rgb_t stick_saber_core_color;
++  grubui_rgb_t stick_saber_glow_color;
++  grubui_rgb_t stick_beam_color;
++  grubui_rgb_t stick_spark_color;
++
++  int loaded;
 +};
 +
-+#define GRUBUI_BG_CACHE_MAX 6
++static struct grubui_config g_grubui_cfg;
++static char s_cfg_loaded_path[256];
 +
-+struct grubui_bg_cache_entry
++static inline grubui_rgb_t
++grubui_rgb (grub_uint8_t r, grub_uint8_t g, grub_uint8_t b)
 +{
-+  char cls[64];
-+  struct grub_video_bitmap *bmp;
-+  grub_uint32_t last_used;
-+};
-+
-+static struct grubui_bg_cache_entry s_bg_cache[GRUBUI_BG_CACHE_MAX];
-+static char *s_bg_cache_theme = 0;
-+static int s_bg_cache_w = 0;
-+static int s_bg_cache_h = 0;
-+static grub_uint32_t s_bg_lru_tick = 0;
-+static struct grub_video_bitmap *s_last_bg_bmp = 0;
-+static int s_bg_dirty = 0;
-+
-+static void
-+grubui_bg_cache_clear (void)
-+{
-+  int i;
-+  for (i = 0; i < GRUBUI_BG_CACHE_MAX; i++)
-+    {
-+      if (s_bg_cache[i].bmp)
-+        grub_video_bitmap_destroy (s_bg_cache[i].bmp);
-+      s_bg_cache[i].bmp = 0;
-+      s_bg_cache[i].cls[0] = '\0';
-+      s_bg_cache[i].last_used = 0;
-+    }
-+  grub_free (s_bg_cache_theme);
-+  s_bg_cache_theme = 0;
-+  s_bg_cache_w = 0;
-+  s_bg_cache_h = 0;
-+  s_last_bg_bmp = 0;
++  grubui_rgb_t c;
++  c.r = r;
++  c.g = g;
++  c.b = b;
++  return c;
 +}
 +
-+static struct grub_video_bitmap *
-+grubui_bg_cache_find (const char *cls)
++static void
++grubui_config_set_defaults (struct grubui_config *cfg)
 +{
++  grub_memset (cfg, 0, sizeof (*cfg));
++
++  /* [general] */
++  grub_strncpy (cfg->title_text, "GrubUi", sizeof (cfg->title_text) - 1);
++  cfg->show_footer_hints = 1;
++  cfg->show_menu_tips = 1;
++  cfg->show_timeout = 1;
++
++  /* [colors] */
++  cfg->accent_color = grubui_rgb (56, 189, 248);
++  cfg->selection_color = grubui_rgb (37, 99, 235);
++  cfg->selection_border_color = grubui_rgb (96, 165, 250);
++  cfg->title_color = grubui_rgb (248, 250, 252);
++  cfg->item_color = grubui_rgb (148, 163, 184);
++  cfg->selected_item_color = grubui_rgb (255, 255, 255);
++  cfg->tip_color = grubui_rgb (226, 232, 240);
++  cfg->card_bg_color = grubui_rgb (9, 16, 30);
++  cfg->card_bg_alpha = 185;
++  cfg->card_border_radius = 14;
++  cfg->background_color = grubui_rgb (5, 10, 20);
++
++  /* [preview_card] */
++  cfg->preview_enabled = 1;
++  cfg->preview_show_title = 1;
++  cfg->preview_max_title_chars = 16;
++  cfg->preview_icon_size = 128;
++  cfg->preview_card_width = 248;
++  cfg->preview_card_height = 216;
++
++  /* [diagonal_wallpaper] */
++  cfg->diag_enabled = 1;
++  cfg->diag_line_color = grubui_rgb (56, 189, 248);
++  cfg->diag_line_width = 3;
++  cfg->diag_line_glow = 1;
++  cfg->diag_vignette_strength = 35;
++  cfg->diag_cache_slots = 32;
++  grub_strncpy (cfg->diag_default_wallpaper, "default.jpg",
++                sizeof (cfg->diag_default_wallpaper) - 1);
++
++  /* [stickman] */
++  cfg->stick_enabled = 1;
++  cfg->stick_fps = 60;
++  cfg->stick_speed_percent = 100;
++  cfg->stick_body_color = grubui_rgb (248, 250, 252);
++  cfg->stick_head_color = grubui_rgb (255, 255, 255);
++  cfg->stick_scarf_color = grubui_rgb (56, 189, 248);
++  cfg->stick_saber_core_color = grubui_rgb (224, 242, 254);
++  cfg->stick_saber_glow_color = grubui_rgb (56, 189, 248);
++  cfg->stick_beam_color = grubui_rgb (0, 229, 255);
++  cfg->stick_spark_color = grubui_rgb (125, 211, 252);
++
++  cfg->loaded = 1;
++}
++
++static int
++grubui_hex_val (char c)
++{
++  if (c >= '0' && c <= '9')
++    return c - '0';
++  if (c >= 'a' && c <= 'f')
++    return 10 + (c - 'a');
++  if (c >= 'A' && c <= 'F')
++    return 10 + (c - 'A');
++  return -1;
++}
++
++static int
++grubui_parse_hex_rgb (const char *s, grubui_rgb_t *out)
++{
++  int v[6];
 +  int i;
-+  if (! cls || ! cls[0])
++  if (! s)
 +    return 0;
-+  for (i = 0; i < GRUBUI_BG_CACHE_MAX; i++)
++  if (s[0] == '#')
++    s++;
++  if (grub_strlen (s) < 6)
++    return 0;
++  for (i = 0; i < 6; i++)
 +    {
-+      if (s_bg_cache[i].bmp && grub_strcmp (s_bg_cache[i].cls, cls) == 0)
-+        {
-+          s_bg_cache[i].last_used = ++s_bg_lru_tick;
-+          return s_bg_cache[i].bmp;
-+        }
++      v[i] = grubui_hex_val (s[i]);
++      if (v[i] < 0)
++        return 0;
 +    }
-+  return 0;
++  out->r = (grub_uint8_t) ((v[0] << 4) | v[1]);
++  out->g = (grub_uint8_t) ((v[2] << 4) | v[3]);
++  out->b = (grub_uint8_t) ((v[4] << 4) | v[5]);
++  return 1;
++}
++
++static int
++grubui_parse_int (const char *s, int min_v, int max_v, int def_v)
++{
++  long val = 0;
++  int neg = 0;
++  int has_digit = 0;
++  if (! s || ! *s)
++    return def_v;
++  if (*s == '-')
++    {
++      neg = 1;
++      s++;
++    }
++  while (*s >= '0' && *s <= '9')
++    {
++      val = val * 10 + (*s - '0');
++      has_digit = 1;
++      s++;
++    }
++  if (! has_digit)
++    return def_v;
++  if (neg)
++    val = -val;
++  if (val < min_v)
++    return min_v;
++  if (val > max_v)
++    return max_v;
++  return (int) val;
++}
++
++static char *
++grubui_trim (char *s)
++{
++  grub_size_t len;
++  while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')
++    s++;
++  len = grub_strlen (s);
++  while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'
++                     || s[len - 1] == '\r' || s[len - 1] == '\n'))
++    {
++      s[len - 1] = '\0';
++      len--;
++    }
++  return s;
 +}
 +
 +static void
-+grubui_bg_cache_insert (const char *cls, struct grub_video_bitmap *bmp)
++grubui_config_apply_kv (struct grubui_config *cfg, const char *sec,
++                        const char *key, const char *val)
 +{
-+  int i;
-+  int slot = -1;
-+  grub_uint32_t oldest = 0xFFFFFFFFU;
-+  if (! cls || ! cls[0] || ! bmp)
++  if (! sec || ! key || ! val)
 +    return;
-+  for (i = 0; i < GRUBUI_BG_CACHE_MAX; i++)
++
++  if (grub_strcmp (sec, "general") == 0)
 +    {
-+      if (! s_bg_cache[i].bmp)
++      if (grub_strcmp (key, "title_text") == 0)
 +        {
-+          slot = i;
-+          break;
++          grub_strncpy (cfg->title_text, val, sizeof (cfg->title_text) - 1);
++          cfg->title_text[sizeof (cfg->title_text) - 1] = '\0';
 +        }
-+      if (s_bg_cache[i].last_used < oldest)
++      else if (grub_strcmp (key, "show_footer_hints") == 0)
++        cfg->show_footer_hints = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "show_menu_tips") == 0)
++        cfg->show_menu_tips = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "show_timeout") == 0)
++        cfg->show_timeout = grubui_parse_int (val, 0, 1, 1);
++    }
++  else if (grub_strcmp (sec, "colors") == 0)
++    {
++      if (grub_strcmp (key, "accent_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->accent_color);
++      else if (grub_strcmp (key, "selection_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->selection_color);
++      else if (grub_strcmp (key, "selection_border_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->selection_border_color);
++      else if (grub_strcmp (key, "title_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->title_color);
++      else if (grub_strcmp (key, "item_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->item_color);
++      else if (grub_strcmp (key, "selected_item_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->selected_item_color);
++      else if (grub_strcmp (key, "tip_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->tip_color);
++      else if (grub_strcmp (key, "card_bg_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->card_bg_color);
++      else if (grub_strcmp (key, "card_bg_alpha") == 0)
++        cfg->card_bg_alpha = grubui_parse_int (val, 0, 255, 185);
++      else if (grub_strcmp (key, "card_border_radius") == 0)
++        cfg->card_border_radius = grubui_parse_int (val, 0, 48, 14);
++      else if (grub_strcmp (key, "background_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->background_color);
++    }
++  else if (grub_strcmp (sec, "preview_card") == 0)
++    {
++      if (grub_strcmp (key, "enabled") == 0)
++        cfg->preview_enabled = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "show_title") == 0)
++        cfg->preview_show_title = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "max_title_chars") == 0)
++        cfg->preview_max_title_chars = grubui_parse_int (val, 4, 64, 16);
++      else if (grub_strcmp (key, "icon_size") == 0)
++        cfg->preview_icon_size = grubui_parse_int (val, 32, 256, 128);
++      else if (grub_strcmp (key, "card_width") == 0)
++        cfg->preview_card_width = grubui_parse_int (val, 160, 480, 248);
++      else if (grub_strcmp (key, "card_height") == 0)
++        cfg->preview_card_height = grubui_parse_int (val, 140, 480, 216);
++    }
++  else if (grub_strcmp (sec, "diagonal_wallpaper") == 0)
++    {
++      if (grub_strcmp (key, "enabled") == 0)
++        cfg->diag_enabled = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "line_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->diag_line_color);
++      else if (grub_strcmp (key, "line_width") == 0)
++        cfg->diag_line_width = grubui_parse_int (val, 0, 12, 3);
++      else if (grub_strcmp (key, "line_glow") == 0)
++        cfg->diag_line_glow = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "vignette_strength") == 0)
++        cfg->diag_vignette_strength = grubui_parse_int (val, 0, 100, 35);
++      else if (grub_strcmp (key, "cache_slots") == 0)
++        cfg->diag_cache_slots = grubui_parse_int (val, 1, 12, 6);
++      else if (grub_strcmp (key, "default_wallpaper") == 0)
 +        {
-+          oldest = s_bg_cache[i].last_used;
-+          slot = i;
++          grub_strncpy (cfg->diag_default_wallpaper, val,
++                        sizeof (cfg->diag_default_wallpaper) - 1);
++          cfg->diag_default_wallpaper[sizeof (cfg->diag_default_wallpaper) - 1] = '\0';
 +        }
 +    }
-+  if (slot < 0)
-+    slot = 0;
-+  if (s_bg_cache[slot].bmp)
-+    grub_video_bitmap_destroy (s_bg_cache[slot].bmp);
-+  grub_strncpy (s_bg_cache[slot].cls, cls, sizeof (s_bg_cache[slot].cls) - 1);
-+  s_bg_cache[slot].cls[sizeof (s_bg_cache[slot].cls) - 1] = '\0';
-+  s_bg_cache[slot].bmp = bmp;
-+  s_bg_cache[slot].last_used = ++s_bg_lru_tick;
++  else if (grub_strcmp (sec, "stickman") == 0)
++    {
++      if (grub_strcmp (key, "enabled") == 0)
++        cfg->stick_enabled = grubui_parse_int (val, 0, 1, 1);
++      else if (grub_strcmp (key, "fps") == 0)
++        cfg->stick_fps = grubui_parse_int (val, 10, 120, 60);
++      else if (grub_strcmp (key, "speed_percent") == 0)
++        cfg->stick_speed_percent = grubui_parse_int (val, 25, 250, 100);
++      else if (grub_strcmp (key, "body_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_body_color);
++      else if (grub_strcmp (key, "head_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_head_color);
++      else if (grub_strcmp (key, "scarf_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_scarf_color);
++      else if (grub_strcmp (key, "saber_core_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_saber_core_color);
++      else if (grub_strcmp (key, "saber_glow_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_saber_glow_color);
++      else if (grub_strcmp (key, "beam_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_beam_color);
++      else if (grub_strcmp (key, "spark_color") == 0)
++        grubui_parse_hex_rgb (val, &cfg->stick_spark_color);
++    }
 +}
 +
-+static struct grub_video_bitmap *
-+grubui_build_diagonal_bg (struct grub_video_bitmap *raw_bmp, int dst_w, int dst_h)
-+{
-+  struct grub_video_bitmap *dst = 0;
-+  grub_uint8_t *dst_data;
-+  const grub_uint8_t *src_data;
-+  int src_w, src_h, src_pitch, src_bpp;
-+  unsigned int r_pos, g_pos, b_pos;
-+  int dst_pitch;
-+  grub_int64_t x_top_q8;
-+  int x, y;
-+
-+  if (! raw_bmp || dst_w <= 0 || dst_h <= 0)
-+    return 0;
-+  if (grub_video_bitmap_create (&dst, dst_w, dst_h,
-+                                GRUB_VIDEO_BLIT_FORMAT_RGBA_8888) != GRUB_ERR_NONE)
-+    {
-+      grub_errno = GRUB_ERR_NONE;
-+      return 0;
-+    }
-+
-+  src_w = (int) raw_bmp->mode_info.width;
-+  src_h = (int) raw_bmp->mode_info.height;
-+  src_pitch = (int) raw_bmp->mode_info.pitch;
-+  src_bpp = (int) raw_bmp->mode_info.bytes_per_pixel;
-+  r_pos = raw_bmp->mode_info.red_field_pos;
-+  g_pos = raw_bmp->mode_info.green_field_pos;
-+  b_pos = raw_bmp->mode_info.blue_field_pos;
-+  src_data = (const grub_uint8_t *) raw_bmp->data;
-+  dst_data = (grub_uint8_t *) dst->data;
-+  dst_pitch = (int) dst->mode_info.pitch;
-+
-+  if (src_w <= 0 || src_h <= 0 || src_bpp < 3)
-+    {
-+      grub_video_bitmap_destroy (dst);
-+      return 0;
-+    }
-+
-+  x_top_q8 = (41 * (grub_int64_t) dst_w * 256) / 45;
-+
-+  for (y = 0; y < dst_h; y++)
-+    {
-+      grub_uint8_t *row_dst = dst_data + y * dst_pitch;
-+      int sy = (int) (((grub_int64_t) y * src_h) / dst_h);
-+      const grub_uint8_t *row_src;
-+      grub_int64_t diag_x_q8;
-+      int vig_y = 256;
-+
-+      if (sy >= src_h)
-+        sy = src_h - 1;
-+      row_src = src_data + sy * src_pitch;
-+      diag_x_q8 = (x_top_q8 * (grub_int64_t) (dst_h - y)) / dst_h;
-+
-+      if (y > (dst_h * 82) / 100)
-+        {
-+          int dy = y - (dst_h * 82) / 100;
-+          int span = (dst_h * 18) / 100;
-+          if (span > 0)
-+            vig_y = 256 - (dy * 96) / span;
-+        }
-+
-+      for (x = 0; x < dst_w; x++)
-+        {
-+          grub_int64_t dist_q8 = ((grub_int64_t) x * 256) - diag_x_q8;
-+          grub_uint8_t *px = row_dst + x * 4;
-+
-+          if (dist_q8 < -512)
-+            {
-+              px[0] = 0;
-+              px[1] = 0;
-+              px[2] = 0;
-+              px[3] = 0;
-+            }
-+          else
-+            {
-+              int sx = (int) (((grub_int64_t) x * src_w) / dst_w);
-+              const grub_uint8_t *sp;
-+              grub_uint32_t raw_val = 0;
-+              int sr, sg, sb;
-+
-+              if (sx >= src_w)
-+                sx = src_w - 1;
-+              sp = row_src + sx * src_bpp;
-+              if (src_bpp == 4)
-+                raw_val = *(const grub_uint32_t *) sp;
-+              else
-+                raw_val = (grub_uint32_t) sp[0]
-+                          | ((grub_uint32_t) sp[1] << 8)
-+                          | ((grub_uint32_t) sp[2] << 16);
-+
-+              sr = (int) ((raw_val >> r_pos) & 0xFF);
-+              sg = (int) ((raw_val >> g_pos) & 0xFF);
-+              sb = (int) ((raw_val >> b_pos) & 0xFF);
-+
-+              /* Subtle edge/bottom vignette */
-+              if (dist_q8 < 12288 && dist_q8 > 512)
-+                {
-+                  int vig_x = 192 + (int) (((dist_q8 - 512) * 64) / 11776);
-+                  sr = (sr * vig_x) >> 8;
-+                  sg = (sg * vig_x) >> 8;
-+                  sb = (sb * vig_x) >> 8;
-+                }
-+              if (vig_y < 256)
-+                {
-+                  sr = (sr * vig_y) >> 8;
-+                  sg = (sg * vig_y) >> 8;
-+                  sb = (sb * vig_y) >> 8;
-+                }
-+
-+              if (dist_q8 < 0)
-+                {
-+                  /* Left anti-aliased halo of #38BDF8 */
-+                  int a = (int) (((512 + dist_q8) * 255) / 512);
-+                  if (a < 0) a = 0;
-+                  if (a > 255) a = 255;
-+                  px[0] = 56;
-+                  px[1] = 189;
-+                  px[2] = 248;
-+                  px[3] = (grub_uint8_t) a;
-+                }
-+              else if (dist_q8 <= 384)
-+                {
-+                  /* Crisp #38BDF8 border core */
-+                  px[0] = 56;
-+                  px[1] = 189;
-+                  px[2] = 248;
-+                  px[3] = 255;
-+                }
-+              else if (dist_q8 <= 640)
-+                {
-+                  /* Right anti-aliased blend from #38BDF8 into wallpaper */
-+                  int t = (int) (((dist_q8 - 384) * 256) / 256);
-+                  int inv = 256 - t;
-+                  px[0] = (grub_uint8_t) ((56 * inv + sr * t) >> 8);
-+                  px[1] = (grub_uint8_t) ((189 * inv + sg * t) >> 8);
-+                  px[2] = (grub_uint8_t) ((248 * inv + sb * t) >> 8);
-+                  px[3] = 255;
-+                }
-+              else
-+                {
-+                  px[0] = (grub_uint8_t) sr;
-+                  px[1] = (grub_uint8_t) sg;
-+                  px[2] = (grub_uint8_t) sb;
-+                  px[3] = 255;
-+                }
-+            }
-+        }
-+    }
-+
-+  return dst;
-+}
-+
-+static struct grub_video_bitmap *
-+grubui_try_load_wallpaper_for_class (const char *theme_dir, const char *cls,
-+                                     int dst_w, int dst_h)
-+{
-+  char path[512];
-+  struct grub_video_bitmap *raw_bmp = 0;
-+  struct grub_video_bitmap *diag_bmp = 0;
-+  const char *exts[2] = { "jpg", "png" };
-+  int i;
-+
-+  if (! theme_dir || ! cls || ! cls[0])
-+    return 0;
-+
-+  for (i = 0; i < 2; i++)
-+    {
-+      grub_snprintf (path, sizeof (path), "%s/wallpapers/%s.%s",
-+                     theme_dir, cls, exts[i]);
-+      if (grub_video_bitmap_load (&raw_bmp, path) == GRUB_ERR_NONE && raw_bmp)
-+        {
-+          diag_bmp = grubui_build_diagonal_bg (raw_bmp, dst_w, dst_h);
-+          grub_video_bitmap_destroy (raw_bmp);
-+          if (diag_bmp)
-+            return diag_bmp;
-+        }
-+      grub_errno = GRUB_ERR_NONE;
-+      raw_bmp = 0;
-+    }
-+  return 0;
-+}
-+
-+static struct grub_video_bitmap *
-+grubui_get_diagonal_bg (grub_gfxmenu_view_t view, grub_menu_entry_t entry,
-+                        int dst_w, int dst_h)
++static void
++grubui_config_load (const char *theme_path)
 +{
 +  char theme_dir[256];
++  char conf_path[320];
 +  char *slash;
-+  struct grub_menu_entry_class *c;
-+  const char *primary_cls = "default";
-+  struct grub_video_bitmap *bmp = 0;
++  grub_file_t file;
++  grub_off_t fsize;
++  char *buf;
++  grub_ssize_t nread;
++  char cur_sec[64];
++  char *p;
 +
-+  if (! view || ! view->theme_path || dst_w <= 0 || dst_h <= 0)
-+    return 0;
++  if (! g_grubui_cfg.loaded)
++    grubui_config_set_defaults (&g_grubui_cfg);
 +
-+  if (! s_bg_cache_theme
-+      || grub_strcmp (view->theme_path, s_bg_cache_theme) != 0
-+      || s_bg_cache_w != dst_w || s_bg_cache_h != dst_h)
-+    {
-+      grubui_bg_cache_clear ();
-+      s_bg_cache_theme = grub_strdup (view->theme_path);
-+      s_bg_cache_w = dst_w;
-+      s_bg_cache_h = dst_h;
-+    }
++  if (! theme_path || ! theme_path[0])
++    return;
 +
-+  if (entry && entry->classes && entry->classes->name && entry->classes->name[0])
-+    primary_cls = entry->classes->name;
++  if (s_cfg_loaded_path[0] && grub_strcmp (s_cfg_loaded_path, theme_path) == 0)
++    return;
 +
-+  bmp = grubui_bg_cache_find (primary_cls);
-+  if (bmp)
-+    return bmp;
++  grubui_config_set_defaults (&g_grubui_cfg);
++  grub_strncpy (s_cfg_loaded_path, theme_path, sizeof (s_cfg_loaded_path) - 1);
++  s_cfg_loaded_path[sizeof (s_cfg_loaded_path) - 1] = '\0';
 +
-+  grub_strncpy (theme_dir, view->theme_path, sizeof (theme_dir) - 1);
++  grub_strncpy (theme_dir, theme_path, sizeof (theme_dir) - 1);
 +  theme_dir[sizeof (theme_dir) - 1] = '\0';
 +  slash = grub_strrchr (theme_dir, '/');
 +  if (slash)
 +    *slash = '\0';
 +
-+  if (entry)
++  grub_snprintf (conf_path, sizeof (conf_path), "%s/grubui.conf", theme_dir);
++  file = grub_file_open (conf_path, GRUB_FILE_TYPE_CONFIG);
++  if (! file)
 +    {
-+      for (c = entry->classes; c; c = c->next)
-+        {
-+          if (! c->name || ! c->name[0])
-+            continue;
-+          bmp = grubui_try_load_wallpaper_for_class (theme_dir, c->name,
-+                                                     dst_w, dst_h);
-+          if (bmp)
-+            {
-+              grubui_bg_cache_insert (primary_cls, bmp);
-+              return bmp;
-+            }
-+        }
-+    }
-+
-+  bmp = grubui_bg_cache_find ("default");
-+  if (! bmp)
-+    {
-+      bmp = grubui_try_load_wallpaper_for_class (theme_dir, "default",
-+                                                 dst_w, dst_h);
-+      if (bmp)
-+        grubui_bg_cache_insert ("default", bmp);
-+    }
-+  return bmp;
-+}
-+
-+static void
-+grubui_find_preview_visit (grub_gui_component_t component, void *userdata)
-+{
-+  struct grubui_preview_refs *refs = userdata;
-+  const char *cid;
-+  if (! component || ! component->ops || ! component->ops->get_id)
-+    return;
-+  cid = component->ops->get_id (component);
-+  if (! cid)
-+    return;
-+  if (grub_strcmp (cid, "__grubui_preview_bg__") == 0)
-+    refs->bg = component;
-+  else if (grub_strcmp (cid, "__grubui_preview_box__") == 0)
-+    refs->box = component;
-+  else if (grub_strcmp (cid, "__grubui_preview_icon__") == 0)
-+    refs->icon = component;
-+  else if (grub_strcmp (cid, "__grubui_preview_title__") == 0)
-+    refs->title = component;
-+}
-+
-+static void
-+grubui_format_preview_title (const char *src, char *dst, grub_size_t dst_size,
-+                            int max_chars)
-+{
-+  grub_size_t len;
-+  int cp_total = 0;
-+  int cp_limit;
-+  const char *p;
-+  char *out = dst;
-+  grub_size_t rem = dst_size;
-+
-+  if (! dst || dst_size == 0)
-+    return;
-+  dst[0] = '\0';
-+  if (! src)
-+    return;
-+
-+  len = grub_strlen (src);
-+  if (len >= 4 && grub_strcmp (src + len - 4, " -->") == 0)
-+    len -= 4;
-+
-+  for (grub_size_t i = 0; i < len; i++)
-+    {
-+      if (((unsigned char) src[i] & 0xC0) != 0x80)
-+        cp_total++;
-+    }
-+
-+  cp_limit = (cp_total > max_chars && max_chars > 3) ? (max_chars - 3) : max_chars;
-+  p = src;
-+  int cp_cur = 0;
-+  while ((grub_size_t) (p - src) < len && rem > 1)
-+    {
-+      unsigned char ch = (unsigned char) *p;
-+      if ((ch & 0xC0) != 0x80)
-+        {
-+          if (cp_cur >= cp_limit)
-+            break;
-+          cp_cur++;
-+        }
-+      *out++ = *p++;
-+      rem--;
-+    }
-+
-+  if (cp_total > max_chars && rem > 3)
-+    {
-+      *out++ = '.';
-+      *out++ = '.';
-+      *out++ = '.';
-+    }
-+  *out = '\0';
-+}
-+
-+static void
-+update_grubui_preview (grub_gfxmenu_view_t view)
-+{
-+  struct grubui_preview_refs refs = { 0, 0, 0, 0 };
-+  grub_menu_entry_t entry;
-+  if (! view || ! view->canvas || ! view->menu || view->menu->size <= 0)
-+    return;
-+  if (view->selected < 0 || view->selected >= view->menu->size)
-+    return;
-+  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                grubui_find_preview_visit, &refs);
-+  if (! refs.bg && ! refs.icon && ! refs.title)
-+    return;
-+  entry = grub_menu_get_entry (view->menu, view->selected);
-+  if (! entry)
-+    return;
-+  if (refs.bg && view->theme_path)
-+    {
-+      grub_video_rect_t bg_bounds;
-+      struct grub_video_bitmap *bg_bmp;
-+      refs.bg->ops->get_bounds (refs.bg, &bg_bounds);
-+      bg_bmp = grubui_get_diagonal_bg (view, entry,
-+                                       bg_bounds.width, bg_bounds.height);
-+      grub_gui_image_set_borrowed_bitmap (refs.bg, bg_bmp);
-+      if (bg_bmp != s_last_bg_bmp)
-+        {
-+          s_last_bg_bmp = bg_bmp;
-+          s_bg_dirty = view->double_repaint ? 2 : 1;
-+        }
-+    }
-+  if (refs.icon && view->theme_path)
-+    {
-+      struct grub_video_bitmap *bmp = 0;
-+      if (! g_grubui_big_icon_mgr)
-+        {
-+          g_grubui_big_icon_mgr = grub_gfxmenu_icon_manager_new ();
-+          if (g_grubui_big_icon_mgr)
-+            {
-+              grub_gfxmenu_icon_manager_set_theme_path (g_grubui_big_icon_mgr,
-+                                                        view->theme_path);
-+              grub_gfxmenu_icon_manager_set_icon_size (g_grubui_big_icon_mgr,
-+                                                       128, 128);
-+              grub_gfxmenu_icon_manager_set_subdir (g_grubui_big_icon_mgr,
-+                                                    "icons_big/");
-+            }
-+        }
-+      if (g_grubui_big_icon_mgr)
-+        bmp = grub_gfxmenu_icon_manager_get_icon (g_grubui_big_icon_mgr, entry);
-+      grub_gui_image_set_borrowed_bitmap (refs.icon, bmp);
-+    }
-+  if (refs.title && entry->title)
-+    {
-+      char title_buf[128];
-+      grubui_format_preview_title (entry->title, title_buf, sizeof (title_buf), 16);
-+      refs.title->ops->set_property (refs.title, "raw_text", title_buf);
-+    }
-+}
-+
-+static void
-+redraw_grubui_preview (grub_gfxmenu_view_t view)
-+{
-+  struct grubui_preview_refs refs = { 0, 0, 0, 0 };
-+  grub_video_rect_t bounds;
-+  if (! view || ! view->canvas)
-+    return;
-+  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                grubui_find_preview_visit, &refs);
-+  if (s_bg_dirty > 0 && refs.bg)
-+    {
-+      refs.bg->ops->get_bounds (refs.bg, &bounds);
-+      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+      grub_gfxmenu_view_redraw (view, &bounds);
-+      s_bg_dirty--;
-+      return;
-+    }
-+  if (refs.icon)
-+    {
-+      refs.icon->ops->get_bounds (refs.icon, &bounds);
-+      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+      grub_gfxmenu_view_redraw (view, &bounds);
-+    }
-+  if (refs.title)
-+    {
-+      refs.title->ops->get_bounds (refs.title, &bounds);
-+      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+      grub_gfxmenu_view_redraw (view, &bounds);
-+    }
-+}
-+
-+static void
-+grubui_find_stickman_visit (grub_gui_component_t component, void *userdata)
-+{
-+  grub_gui_component_t *out = userdata;
-+  const char *cid;
-+  if (! component || ! component->ops || ! component->ops->get_id)
-+    return;
-+  cid = component->ops->get_id (component);
-+  if (cid && grub_strcmp (cid, "__grubui_stickman__") == 0)
-+    *out = component;
-+}
-+
-+static void
-+grubui_update_stickman (grub_gfxmenu_view_t view)
-+{
-+  grub_gui_component_t stick = 0;
-+  struct grub_video_bitmap *bmp;
-+  if (! view || ! view->canvas)
-+    return;
-+  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                grubui_find_stickman_visit, &stick);
-+  if (! stick)
-+    return;
-+  bmp = grubui_stickman_render (grub_get_time_ms ());
-+  if (bmp)
-+    grub_gui_image_set_borrowed_bitmap (stick, bmp);
-+}
-+
-+void
-+grub_gfxmenu_animate_tick (void *data)
-+{
-+  grub_gfxmenu_view_t view = data;
-+  grub_gui_component_t stick = 0;
-+  grub_video_rect_t bounds;
-+  struct grub_video_bitmap *bmp;
-+  if (! view || ! view->canvas)
-+    return;
-+  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                grubui_find_stickman_visit, &stick);
-+  if (! stick)
-+    return;
-+  bmp = grubui_stickman_render (grub_get_time_ms ());
-+  if (! bmp)
-+    return;
-+  grub_gui_image_set_borrowed_bitmap (stick, bmp);
-+  stick->ops->get_bounds (stick, &bounds);
-+  grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+  grub_gfxmenu_view_redraw (view, &bounds);
-+  grub_video_swap_buffers ();
-+  if (view->double_repaint)
-+    {
-+      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+      grub_gfxmenu_view_redraw (view, &bounds);
-+    }
-+}
-+
- /* Update any boot menu components with the current menu model and
-    theme path.  */
- static void
-@@ -268,6 +841,8 @@
- {
-   grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-                                 update_menu_visit, view);
-+  update_grubui_preview (view);
-+  grubui_update_stickman (view);
- }
- 
- static void
-@@ -349,16 +924,6 @@
- 
-   init_background (view);
- 
--  /* Clear the screen; there may be garbage left over in video memory. */
--  grub_video_fill_rect (grub_video_map_rgb (0, 0, 0),
--                        view->screen.x, view->screen.y,
--                        view->screen.width, view->screen.height);
--  grub_video_swap_buffers ();
--  if (view->double_repaint)
--    grub_video_fill_rect (grub_video_map_rgb (0, 0, 0),
--			  view->screen.x, view->screen.y,
--			  view->screen.width, view->screen.height);
--
-   refresh_menu_components (view);
-   update_menu_components (view);
- 
-@@ -374,16 +939,55 @@
- }
- 
- static void
-+grubui_get_screen_bounds (grub_gui_component_t component,
-+                         grub_video_rect_t *bounds)
-+{
-+  grub_gui_component_t p;
-+  component->ops->get_bounds (component, bounds);
-+  p = component->ops->get_parent
-+      ? (grub_gui_component_t) component->ops->get_parent (component)
-+      : 0;
-+  while (p)
-+    {
-+      grub_video_rect_t pb;
-+      if (p->ops && p->ops->get_bounds)
-+        {
-+          p->ops->get_bounds (p, &pb);
-+          bounds->x += pb.x;
-+          bounds->y += pb.y;
-+        }
-+      p = (p->ops && p->ops->get_parent)
-+          ? (grub_gui_component_t) p->ops->get_parent (p)
-+          : 0;
-+    }
-+}
-+
-+static void
- redraw_menu_visit (grub_gui_component_t component,
-                    void *userdata)
- {
-   grub_gfxmenu_view_t view;
-+  const char *cid;
-   view = userdata;
--  if (component->ops->is_instance (component, "list"))
-+  cid = component->ops->get_id ? component->ops->get_id (component) : 0;
-+  if (component->ops->is_instance (component, "list")
-+      || (cid && grub_strncmp (cid, "VTOY_MENU_TIP_", 14) == 0))
-     {
-       grub_video_rect_t bounds;
- 
--      component->ops->get_bounds (component, &bounds);
-+      grubui_get_screen_bounds (component, &bounds);
-+      if (cid && grub_strncmp (cid, "VTOY_MENU_TIP_", 14) == 0)
-+        {
-+          unsigned max_w = (view->screen.width * 56) / 100;
-+          if (bounds.x < 0)
-+            bounds.x = 0;
-+          if (bounds.y < 0)
-+            bounds.y = 0;
-+          if ((unsigned) bounds.x < max_w && bounds.x + bounds.width > (int) max_w)
-+            bounds.width = max_w - bounds.x;
-+          if (bounds.y + bounds.height > (int) view->screen.height)
-+            bounds.height = view->screen.height - bounds.y;
-+        }
-       grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-       grub_gfxmenu_view_redraw (view, &bounds);
-     }
-@@ -391,31 +995,21 @@
- 
- extern int g_menu_update_mode;
- 
--static void grub_gfxmenu_update_all(grub_gfxmenu_view_t view)
--{
--    grub_video_set_area_status(GRUB_VIDEO_AREA_DISABLED);
--    grub_gfxmenu_view_redraw(view, &view->screen);
--}
--
- void
- grub_gfxmenu_redraw_menu (grub_gfxmenu_view_t view)
- {
-   update_menu_components (view);
- 
--  if (g_menu_update_mode)
--    grub_gfxmenu_update_all(view);
--  else
--    grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
--                                  redraw_menu_visit, view);
--  
-+  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                redraw_menu_visit, view);
-+  redraw_grubui_preview (view);
-+
-   grub_video_swap_buffers ();
-   if (view->double_repaint)
-     {
--      if (g_menu_update_mode)
--        grub_gfxmenu_update_all(view);
--      else
--        grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
--                                      redraw_menu_visit, view);
-+      grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
-+                                    redraw_menu_visit, view);
-+      redraw_grubui_preview (view);
-     }
- }
- 
-@@ -600,7 +1194,19 @@
- static void
- init_background (grub_gfxmenu_view_t view)
- {
--  if (view->scaled_desktop_image || (!view->raw_desktop_image))
-+  if (view->scaled_desktop_image)
-+    return;
-+
-+  if (s_cached_bg_bitmap && view->theme_path && s_cached_bg_theme
-+      && grub_strcmp (view->theme_path, s_cached_bg_theme) == 0
-+      && (int) view->screen.width == s_cached_bg_w
-+      && (int) view->screen.height == s_cached_bg_h)
-+    {
-+      view->scaled_desktop_image = s_cached_bg_bitmap;
++      grub_errno = GRUB_ERR_NONE;
 +      return;
 +    }
 +
-+  if (!view->raw_desktop_image)
-     return;
- 
-   struct grub_video_bitmap *scaled_bitmap;
-@@ -622,8 +1228,15 @@
-                                           view->desktop_image_h_align);
-   if (! scaled_bitmap)
-     return;
--  view->scaled_desktop_image = scaled_bitmap;
- 
-+  if (s_cached_bg_bitmap)
-+    grub_video_bitmap_destroy (s_cached_bg_bitmap);
-+  grub_free (s_cached_bg_theme);
-+  s_cached_bg_bitmap = scaled_bitmap;
-+  s_cached_bg_theme = view->theme_path ? grub_strdup (view->theme_path) : 0;
-+  s_cached_bg_w = (int) view->screen.width;
-+  s_cached_bg_h = (int) view->screen.height;
-+  view->scaled_desktop_image = scaled_bitmap;
- }
- 
- /* FIXME: previously notifications were displayed in special case.
---- a/grub-core/gfxmenu/gui_box.c	2018-11-24 15:13:02.000000000 -0200
-+++ b/grub-core/gfxmenu/gui_box.c	2026-12-21 22:15:36.663404892 -0300
-@@ -242,23 +242,47 @@
-   grub_video_get_area_status (&box_area_status);
- 
-   grub_gui_set_viewport (&self->bounds, &vpsave);
--  for (cur = self->chead.next; cur != &self->ctail; cur = cur->next)
--    {
--      grub_gui_component_t comp = cur->component;
--      grub_video_rect_t r;
--      comp->ops->get_bounds(comp, &r);
-+  {
-+    grub_video_rect_t local_reg;
-+    int lx = (int) region->x - (int) self->bounds.x;
-+    int ly = (int) region->y - (int) self->bounds.y;
-+    int lw = (int) region->width;
-+    int lh = (int) region->height;
-+    if (lx < 0)
-+      {
-+        lw += lx;
-+        lx = 0;
-+      }
-+    if (ly < 0)
-+      {
-+        lh += ly;
-+        ly = 0;
-+      }
-+    if (lw > 0 && lh > 0)
-+      {
-+        local_reg.x = (unsigned) lx;
-+        local_reg.y = (unsigned) ly;
-+        local_reg.width = (unsigned) lw;
-+        local_reg.height = (unsigned) lh;
-+        for (cur = self->chead.next; cur != &self->ctail; cur = cur->next)
-+          {
-+            grub_gui_component_t comp = cur->component;
-+            grub_video_rect_t r;
-+            comp->ops->get_bounds(comp, &r);
- 
--      if (!grub_video_have_common_points (region, &r))
--        continue;
-+            if (!grub_video_have_common_points (&local_reg, &r))
-+              continue;
- 
--      /* Paint the child.  */
--      if (box_area_status == GRUB_VIDEO_AREA_ENABLED
--          && grub_video_bounds_inside_region (&r, region))
--        grub_video_set_area_status (GRUB_VIDEO_AREA_DISABLED);
--      comp->ops->paint (comp, region);
--      if (box_area_status == GRUB_VIDEO_AREA_ENABLED)
--        grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
--    }
-+            /* Paint the child.  */
-+            if (box_area_status == GRUB_VIDEO_AREA_ENABLED
-+                && grub_video_bounds_inside_region (&r, &local_reg))
-+              grub_video_set_area_status (GRUB_VIDEO_AREA_DISABLED);
-+            comp->ops->paint (comp, &local_reg);
-+            if (box_area_status == GRUB_VIDEO_AREA_ENABLED)
-+              grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
-+          }
-+      }
-+  }
-   grub_gui_restore_viewport (&vpsave);
- }
- 
---- a/grub-core/gfxmenu/gui_image.c	2018-11-24 15:13:02.000000000 -0200
-+++ b/grub-core/gfxmenu/gui_image.c	2026-12-21 22:15:36.678218102 -0300
-@@ -34,6 +34,7 @@
-   char *theme_dir;
-   struct grub_video_bitmap *raw_bitmap;
-   struct grub_video_bitmap *bitmap;
-+  int borrowed_bitmap;
- };
- 
- typedef struct grub_gui_image *grub_gui_image_t;
-@@ -43,11 +44,14 @@
- {
-   grub_gui_image_t self = vself;
- 
--  /* Free the scaled bitmap, unless it's a reference to the raw bitmap.  */
--  if (self->bitmap && (self->bitmap != self->raw_bitmap))
--    grub_video_bitmap_destroy (self->bitmap);
--  if (self->raw_bitmap)
--    grub_video_bitmap_destroy (self->raw_bitmap);
-+  /* Free the scaled bitmap, unless it's a reference to the raw bitmap or borrowed.  */
-+  if (! self->borrowed_bitmap)
++  fsize = grub_file_size (file);
++  if (fsize == 0 || fsize > 65536)
 +    {
-+      if (self->bitmap && (self->bitmap != self->raw_bitmap))
-+        grub_video_bitmap_destroy (self->bitmap);
-+      if (self->raw_bitmap)
-+        grub_video_bitmap_destroy (self->raw_bitmap);
++      grub_file_close (file);
++      grub_errno = GRUB_ERR_NONE;
++      return;
 +    }
- 
-   grub_free (self);
- }
-@@ -76,11 +80,14 @@
-   if (!grub_video_have_common_points (region, &self->bounds))
-     return;
- 
-+  int bw = grub_video_bitmap_get_width (self->bitmap);
-+  int bh = grub_video_bitmap_get_height (self->bitmap);
-+  int ox = ((int) self->bounds.width > bw) ? ((int) self->bounds.width - bw) / 2 : 0;
-+  int oy = ((int) self->bounds.height > bh) ? ((int) self->bounds.height - bh) / 2 : 0;
 +
-   grub_gui_set_viewport (&self->bounds, &vpsave);
-   grub_video_blit_bitmap (self->bitmap, GRUB_VIDEO_BLIT_BLEND,
--                          0, 0, 0, 0,
--                          grub_video_bitmap_get_width (self->bitmap),
--                          grub_video_bitmap_get_height (self->bitmap));
-+                          ox, oy, 0, 0, bw, bh);
-   grub_gui_restore_viewport (&vpsave);
- }
- 
-@@ -104,6 +111,9 @@
-   signed width;
-   signed height;
- 
-+  if (self->borrowed_bitmap)
-+    return GRUB_ERR_NONE;
-+
-   if (! self->raw_bitmap)
-     {
-       if (self->bitmap)
-@@ -265,3 +275,25 @@
-   return (grub_gui_component_t) image;
- }
- 
-+void
-+grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
-+                                    struct grub_video_bitmap *bmp);
-+void
-+grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
-+                                    struct grub_video_bitmap *bmp)
-+{
-+  grub_gui_image_t self = (grub_gui_image_t) comp;
-+  if (! self)
-+    return;
-+  if (! self->borrowed_bitmap)
++  buf = grub_malloc ((grub_size_t) fsize + 1);
++  if (! buf)
 +    {
-+      if (self->bitmap && (self->bitmap != self->raw_bitmap))
-+        grub_video_bitmap_destroy (self->bitmap);
-+      if (self->raw_bitmap)
-+        grub_video_bitmap_destroy (self->raw_bitmap);
++      grub_file_close (file);
++      grub_errno = GRUB_ERR_NONE;
++      return;
 +    }
-+  self->raw_bitmap = 0;
-+  self->bitmap = bmp;
-+  self->borrowed_bitmap = 1;
-+}
 +
---- a/grub-core/gfxmenu/gui_label.c	2026-12-21 14:41:40.794168185 -0300
-+++ b/grub-core/gfxmenu/gui_label.c	2026-12-21 22:15:36.664668177 -0300
-@@ -192,7 +192,14 @@
- label_set_property (void *vself, const char *name, const char *value)
- {
-   grub_gui_label_t self = vself;
--  if (grub_strcmp (name, "text") == 0)
-+  if (grub_strcmp (name, "raw_text") == 0)
++  nread = grub_file_read (file, buf, (grub_size_t) fsize);
++  grub_file_close (file);
++  grub_errno = GRUB_ERR_NONE;
++  if (nread <= 0)
 +    {
-+      grub_free (self->text);
-+      grub_free (self->template);
-+      self->template = NULL;
-+      self->text = grub_strdup (value ? value : "");
++      grub_free (buf);
++      return;
 +    }
-+  else if (grub_strcmp (name, "text") == 0)
-     {
-       grub_free (self->text);
-       grub_free (self->template);
-@@ -244,7 +251,9 @@
-     }
-   else if (grub_strcmp (name, "font") == 0)
-     {
--      self->font = grub_font_get (value);
-+      grub_font_t f = grub_font_get (value);
-+      if (f)
-+        self->font = f;
-     }
-   else if (grub_strcmp (name, "color") == 0)
-     {
---- a/grub-core/gfxmenu/icon_manager.c	2018-11-24 15:13:02.000000000 -0200
-+++ b/grub-core/gfxmenu/icon_manager.c	2026-12-21 22:15:36.657133760 -0300
-@@ -41,6 +41,7 @@
- struct grub_gfxmenu_icon_manager
- {
-   char *theme_path;
-+  char *icons_subdir;
-   int icon_width;
-   int icon_height;
- 
-@@ -59,6 +60,7 @@
-     return 0;
- 
-   mgr->theme_path = 0;
-+  mgr->icons_subdir = grub_strdup ("icons/");
-   mgr->icon_width = 0;
-   mgr->icon_height = 0;
- 
-@@ -80,6 +82,7 @@
- {
-   grub_gfxmenu_icon_manager_clear_cache (mgr);
-   grub_free (mgr->theme_path);
-+  grub_free (mgr->icons_subdir);
-   grub_free (mgr);
- }
- 
-@@ -132,6 +135,15 @@
-   mgr->icon_height = height;
- }
- 
-+void
-+grub_gfxmenu_icon_manager_set_subdir (grub_gfxmenu_icon_manager_t mgr,
-+                                      const char *subdir)
-+{
-+  grub_gfxmenu_icon_manager_clear_cache (mgr);
-+  grub_free (mgr->icons_subdir);
-+  mgr->icons_subdir = subdir ? grub_strdup (subdir) : grub_strdup ("icons/");
-+}
++  buf[nread] = '\0';
 +
- /* Try to load an icon for the specified CLASS_NAME in the directory DIR.
-    Returns 0 if the icon could not be loaded, or returns a pointer to a new
-    bitmap if it was successful.  */
-@@ -195,14 +207,26 @@
-   char *icons_dir;
-   struct grub_video_bitmap *icon;
-   icon = 0;
--  /* First try the theme's own icons, from "grub/themes/NAME/icons/"  */
--  icons_dir = grub_resolve_relative_path (theme_dir, "icons/");
-+  /* First try the configured subdir (e.g. "icons_big/" or "icons/").  */
-+  const char *subdir = mgr->icons_subdir ? mgr->icons_subdir : "icons/";
-+  icons_dir = grub_resolve_relative_path (theme_dir, subdir);
-   if (icons_dir)
-     {
-       icon = try_loading_icon (mgr, icons_dir, class_name);
-       grub_free (icons_dir);
-     }
- 
-+  /* Fallback to standard "icons/" if custom subdir did not have it.  */
-+  if (! icon && grub_strcmp (subdir, "icons/") != 0)
++  cur_sec[0] = '\0';
++  p = buf;
++  while (*p)
 +    {
-+      icons_dir = grub_resolve_relative_path (theme_dir, "icons/");
-+      if (icons_dir)
++      char *eol = grub_strchr (p, '\n');
++      char *line;
++      if (eol)
++        *eol = '\0';
++
++      line = grubui_trim (p);
++      if (line[0] && line[0] != '#' && line[0] != ';')
 +        {
-+          icon = try_loading_icon (mgr, icons_dir, class_name);
-+          grub_free (icons_dir);
++          grub_size_t llen = grub_strlen (line);
++          if (line[0] == '[' && line[llen - 1] == ']')
++            {
++              line[llen - 1] = '\0';
++              grub_strncpy (cur_sec, grubui_trim (line + 1), sizeof (cur_sec) - 1);
++              cur_sec[sizeof (cur_sec) - 1] = '\0';
++            }
++          else
++            {
++              char *eq = grub_strchr (line, '=');
++              if (eq)
++                {
++                  char *k;
++                  char *v;
++                  grub_size_t vlen;
++                  *eq = '\0';
++                  k = grubui_trim (line);
++                  v = grubui_trim (eq + 1);
++                  vlen = grub_strlen (v);
++                  if (vlen >= 2 && ((v[0] == '"' && v[vlen - 1] == '"')
++                                    || (v[0] == '\'' && v[vlen - 1] == '\'')))
++                    {
++                      v[vlen - 1] = '\0';
++                      v++;
++                    }
++                  grubui_config_apply_kv (&g_grubui_cfg, cur_sec, k, v);
++                }
++            }
 +        }
++
++      if (! eol)
++        break;
++      p = eol + 1;
 +    }
 +
-   grub_free (theme_dir);
-   if (! icon)
-     {
---- a/grub-core/ventoy/ventoy_cmd.c	2026-12-21 14:41:40.799575811 -0300
-+++ b/grub-core/ventoy/ventoy_cmd.c	2026-12-21 22:15:36.665881489 -0300
-@@ -2195,6 +2195,15 @@
- 
- int ventoy_fill_data(grub_uint32_t buflen, char *buffer)
- {
-+    if (buffer && buflen > 0)
-+    {
-+        buffer[0] = '\0';
-+    }
-+    return 0;
++  grub_free (buf);
 +}
 +
-+static int __attribute__((unused)) ventoy_fill_data_unused_orig(grub_uint32_t buflen, char *buffer)
-+{
-     int len = GRUB_UINT_MAX;
-     const char *value = NULL;
-     char name[32] = {0};
-@@ -2492,12 +2501,12 @@
-         {
-             dir_alias = node->dir + offset;
- 
-             if (g_tree_view_menu_style == 0)
-             {
-                 vtoy_ssprintf(g_tree_script_buf, g_tree_script_pos,
--                              "submenu \"%-10s [%s]\" --class=\"%s\" --id=\"DIR_%s\" _VTIP_%p {\n",
-+                              "submenu \"%-10s %s\" --class=\"%s\" --id=\"DIR_%s\" _VTIP_%p {\n",
-                               "DIR", dir_alias, dir_class, node->dir + offset, tip);
-             }
-             else
-             {
-                 vtoy_ssprintf(g_tree_script_buf, g_tree_script_pos,
--                              "submenu \"[%s]\" --class=\"%s\" --id=\"DIR_%s\" _VTIP_%p {\n",
-+                              "submenu \"%s\" --class=\"%s\" --id=\"DIR_%s\" _VTIP_%p {\n",
-                               dir_alias, dir_class, node->dir + offset, tip);
-             }
-         }
-@@ -2522,9 +2531,9 @@
-         else
-         {
-             vtoy_ssprintf(g_tree_script_buf, g_tree_script_pos,
--                          "menuentry \"[%s/..]\" --class=\"vtoyret\" VTOY_RET {\n  "
-+                          "menuentry \"Back\" --class=\"vtoyret\" VTOY_RET {\n  "
-                           "  echo 'return ...' \n"
--                          "}\n", node->dir);
-+                          "}\n");
-         }
-     }
- 
-@@ -6310,27 +6319,27 @@
- 
-     fsize = grub_strtoull(args[2], NULL, 10);
- 
--    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_NORMAL_MODE", "second_normal"); seldata[n++] = 1;
-+    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_NORMAL_MODE", "vtoy_normal"); seldata[n++] = 1;
- 
-     if (grub_strcmp(args[1], "Unix") != 0)
-     {
-         if (grub_strcmp(args[1], "Windows") == 0)
-         {
--            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_WIMBOOT_MODE", "second_wimboot"); seldata[n++] = 2;
-+            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_WIMBOOT_MODE", "vtoy_wimboot"); seldata[n++] = 2;
-         }
-         else
-         {
--            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_GRUB2_MODE", "second_grub2"); seldata[n++] = 3;
-+            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_GRUB2_MODE", "vtoy_grub2"); seldata[n++] = 3;
-         }
- 
-         if (fsize <= VTOY_SIZE_1GB)
-         {
--            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_MEMDISK_MODE", "second_memdisk"); seldata[n++] = 4;
-+            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_MEMDISK_MODE", "vtoy_memdisk"); seldata[n++] = 4;
-         }
-     }
- 
--    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_FILE_CHKSUM", "second_checksum"); seldata[n++] = 5;
--    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_RETURN_PRV_NOESC", "second_return"); seldata[n++] = 6;
-+    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_FILE_CHKSUM", "checksum_sha256"); seldata[n++] = 5;
-+    vtoy_dummy_menuentry(cmd, pos, len, "Back", "vtoyret"); seldata[n++] = 6;
- 
-     do {
-         grub_errno = GRUB_ERR_NONE;
---- a/include/grub/gfxmenu_view.h	2026-12-21 14:41:40.802573483 -0300
-+++ b/include/grub/gfxmenu_view.h	2026-12-21 22:15:36.678319041 -0300
-@@ -63,6 +63,8 @@
- grub_gfxmenu_set_chosen_entry (int entry, void *data);
- void
- grub_gfxmenu_scroll_chosen_entry (void *data, int diren);
-+void
-+grub_gfxmenu_animate_tick (void *data);
- 
- grub_err_t grub_font_draw_string (const char *str,
- 				  grub_font_t font,
---- a/include/grub/menu_viewer.h	2026-12-21 14:41:40.802573483 -0300
-+++ b/include/grub/menu_viewer.h	2026-12-21 22:15:36.659512370 -0300
-@@ -34,6 +34,7 @@
-   void (*scroll_chosen_entry) (void *data, int diren);
-   void (*print_timeout) (int timeout, void *data);
-   void (*clear_timeout) (void *data);
-+  void (*animate_tick) (void *data);
-   void (*fini) (void *fini);
- };
- 
---- a/include/grub/icon_manager.h	2018-11-24 15:13:02.000000000 -0200
-+++ b/include/grub/icon_manager.h	2026-12-21 22:15:36.660802523 -0300
-@@ -33,6 +33,8 @@
-                                                const char *path);
- void grub_gfxmenu_icon_manager_set_icon_size (grub_gfxmenu_icon_manager_t mgr,
-                                               int width, int height);
-+void grub_gfxmenu_icon_manager_set_subdir (grub_gfxmenu_icon_manager_t mgr,
-+                                           const char *subdir);
- struct grub_video_bitmap *
- grub_gfxmenu_icon_manager_get_icon (grub_gfxmenu_icon_manager_t mgr,
-                                     grub_menu_entry_t entry);
---- /dev/null	2026-12-20 20:38:40.092243668 -0300
-+++ b/grub-core/gfxmenu/grubui_stickman.h	2026-12-21 22:15:36.667215509 -0300
-@@ -0,0 +1,820 @@
++#endif /* GRUBUI_CONFIG_H */
+diff -ruN a/grub-core/gfxmenu/grubui_stickman.h b/grub-core/gfxmenu/grubui_stickman.h
+--- a/grub-core/gfxmenu/grubui_stickman.h	1969-12-31 21:00:00.000000000 -0300
++++ b/grub-core/gfxmenu/grubui_stickman.h	2026-12-29 23:27:29.030971765 -0300
+@@ -0,0 +1,845 @@
 +/* GrubUi-Boots — Procedural Native C Stick Man Engine (96 KiB RAM, 256x96, 60 FPS, Q16.16 Fixed-Point, ZERO float/SSE) */
 +#ifndef GRUBUI_STICKMAN_H
 +#define GRUBUI_STICKMAN_H
@@ -1727,6 +1014,8 @@
 +{
 +  int k;
 +  grub_uint8_t a;
++  grubui_rgb_t sp = g_grubui_cfg.stick_spark_color;
++  grubui_rgb_t co = g_grubui_cfg.stick_saber_core_color;
 +  if (amt <= FX (0.05))
 +    return;
 +  a = (grub_uint8_t) ((230 * amt) >> FX_SHIFT);
@@ -1736,8 +1025,8 @@
 +      fx_t dist = FX (4.0) + ((grub_int32_t) ((t_ms / 15 + k * 7) % 14) << 16);
 +      fx_t sx = ox + fx_mul (fx_cos (b), dist);
 +      fx_t sy = oy + fx_mul (fx_sin (b), fx_mul (dist, FX (0.6)));
-+      sdf_circle (buf, sx, sy, FX (1.1), 56, 189, 248, a);
-+      sdf_circle (buf, sx, sy, FX (0.5), 255, 255, 255, a);
++      sdf_circle (buf, sx, sy, FX (1.1), sp.r, sp.g, sp.b, a);
++      sdf_circle (buf, sx, sy, FX (0.5), co.r, co.g, co.b, a);
 +    }
 +}
 +
@@ -1752,7 +1041,30 @@
 +  fx_t elb_lx, elb_ly, hand_lx, hand_ly, elb_rx, elb_ry, hand_rx, hand_ry;
 +  fx_t knee_lx, knee_ly, foot_lx, foot_ly, knee_rx, knee_ry, foot_rx, foot_ry;
 +  fx_t wind_x, wind_y, vx;
++  grub_uint64_t eff_ms;
++  grubui_rgb_t c_body, c_back, c_head, c_scarf, c_scarf_b, c_sc_core, c_sc_glow, c_beam, c_spark;
 +  int i;
++
++  if (! g_grubui_cfg.loaded)
++    grubui_config_set_defaults (&g_grubui_cfg);
++  if (! g_grubui_cfg.stick_enabled)
++    return 0;
++
++  c_body = g_grubui_cfg.stick_body_color;
++  c_back = grubui_rgb ((grub_uint8_t) ((c_body.r * 62) / 100),
++                       (grub_uint8_t) ((c_body.g * 62) / 100),
++                       (grub_uint8_t) ((c_body.b * 62) / 100));
++  c_head = g_grubui_cfg.stick_head_color;
++  c_scarf = g_grubui_cfg.stick_scarf_color;
++  c_scarf_b = grubui_rgb ((grub_uint8_t) ((c_scarf.r * 80) / 100),
++                          (grub_uint8_t) ((c_scarf.g * 80) / 100),
++                          (grub_uint8_t) ((c_scarf.b * 80) / 100));
++  c_sc_core = g_grubui_cfg.stick_saber_core_color;
++  c_sc_glow = g_grubui_cfg.stick_saber_glow_color;
++  c_beam = g_grubui_cfg.stick_beam_color;
++  c_spark = g_grubui_cfg.stick_spark_color;
++
++  eff_ms = (now_ms * (grub_uint64_t) g_grubui_cfg.stick_speed_percent) / 100;
 +
 +  if (! s_stick_bmp)
 +    {
@@ -1767,7 +1079,7 @@
 +  buf = (grub_uint8_t *) s_stick_bmp->data;
 +  grub_memset (buf, 0, STICK_W * STICK_H * 4);
 +
-+  eval_pose ((grub_uint32_t) (now_ms % 12000), &p);
++  eval_pose ((grub_uint32_t) (eff_ms % 12000), &p);
 +
 +  torso_len = (fx_t) (((grub_int64_t) FX (22.0) << FX_SHIFT) / p.squash);
 +  hip_x = p.pos_x;
@@ -1878,24 +1190,24 @@
 +                fx_mul (FX (3.0), sc), (grub_uint8_t) ((160 * sc) >> FX_SHIFT));
 +  }
 +
-+  /* 2. BACK LAYER: Dual-tail electric-blue scarf */
++  /* 2. BACK LAYER: Dual-tail scarf */
 +  for (i = 0; i < 5; i++)
 +    {
 +      fx_t rad_b = fx_lerp (FX (2.4), FX (1.1), (i << 16) / 5);
 +      sdf_capsule (buf, s_scarf_bx[i], s_scarf_by[i], s_scarf_bx[i + 1], s_scarf_by[i + 1],
-+                   rad_b, 0, 104, 204, 240);
++                   rad_b, c_scarf_b.r, c_scarf_b.g, c_scarf_b.b, 240);
 +    }
 +  for (i = 0; i < 5; i++)
 +    {
 +      fx_t rad_a = fx_lerp (FX (3.0), FX (1.3), (i << 16) / 5);
 +      sdf_capsule (buf, s_scarf_ax[i], s_scarf_ay[i], s_scarf_ax[i + 1], s_scarf_ay[i + 1],
-+                   rad_a, 0, 136, 255, 255);
++                   rad_a, c_scarf.r, c_scarf.g, c_scarf.b, 255);
 +      sdf_capsule (buf, s_scarf_ax[i], s_scarf_ay[i] - FX (0.6),
 +                   s_scarf_ax[i + 1], s_scarf_ay[i + 1] - FX (0.6),
-+                   FX (0.6), 56, 189, 248, 170);
++                   FX (0.6), c_spark.r, c_spark.g, c_spark.b, 170);
 +    }
 +
-+  /* 3. Cyan energy arc during agile jump kick */
++  /* 3. Energy arc during agile jump kick */
 +  if (p.arc > FX (0.05))
 +    {
 +      grub_uint8_t aa = (grub_uint8_t) ((195 * p.arc) >> FX_SHIFT);
@@ -1909,31 +1221,31 @@
 +          fx_t y0 = hip_y - FX (3.0) + fx_mul (fx_sin (b0), r_arc);
 +          fx_t x1 = hip_x + fx_mul (fx_cos (b1), r_arc);
 +          fx_t y1 = hip_y - FX (3.0) + fx_mul (fx_sin (b1), r_arc);
-+          sdf_capsule (buf, x0, y0, x1, y1, FX (1.3), 56, 189, 248, aa);
++          sdf_capsule (buf, x0, y0, x1, y1, FX (1.3), c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, aa);
 +        }
 +    }
 +
-+  /* 4. Back limbs (#94A3B8) */
-+  sdf_capsule (buf, sh_x, sh_y, elb_lx, elb_ly, FX (1.8), 148, 163, 184, 255);
-+  sdf_capsule (buf, elb_lx, elb_ly, hand_lx, hand_ly, FX (1.6), 148, 163, 184, 255);
-+  sdf_capsule (buf, hip_x, hip_y, knee_lx, knee_ly, FX (2.0), 148, 163, 184, 255);
-+  sdf_capsule (buf, knee_lx, knee_ly, foot_lx, foot_ly, FX (1.8), 148, 163, 184, 255);
++  /* 4. Back limbs */
++  sdf_capsule (buf, sh_x, sh_y, elb_lx, elb_ly, FX (1.8), c_back.r, c_back.g, c_back.b, 255);
++  sdf_capsule (buf, elb_lx, elb_ly, hand_lx, hand_ly, FX (1.6), c_back.r, c_back.g, c_back.b, 255);
++  sdf_capsule (buf, hip_x, hip_y, knee_lx, knee_ly, FX (2.0), c_back.r, c_back.g, c_back.b, 255);
++  sdf_capsule (buf, knee_lx, knee_ly, foot_lx, foot_ly, FX (1.8), c_back.r, c_back.g, c_back.b, 255);
 +
-+  /* 5. Torso & Front limbs (#F8FAFC) */
-+  sdf_capsule (buf, hip_x, hip_y, neck_x, neck_y, FX (2.2), 248, 250, 252, 255);
-+  sdf_capsule (buf, hip_x, hip_y, knee_rx, knee_ry, FX (2.1), 248, 250, 252, 255);
-+  sdf_capsule (buf, knee_rx, knee_ry, foot_rx, foot_ry, FX (1.9), 248, 250, 252, 255);
-+  sdf_capsule (buf, sh_x, sh_y, elb_rx, elb_ry, FX (1.9), 248, 250, 252, 255);
-+  sdf_capsule (buf, elb_rx, elb_ry, hand_rx, hand_ry, FX (1.7), 248, 250, 252, 255);
++  /* 5. Torso & Front limbs */
++  sdf_capsule (buf, hip_x, hip_y, neck_x, neck_y, FX (2.2), c_body.r, c_body.g, c_body.b, 255);
++  sdf_capsule (buf, hip_x, hip_y, knee_rx, knee_ry, FX (2.1), c_body.r, c_body.g, c_body.b, 255);
++  sdf_capsule (buf, knee_rx, knee_ry, foot_rx, foot_ry, FX (1.9), c_body.r, c_body.g, c_body.b, 255);
++  sdf_capsule (buf, sh_x, sh_y, elb_rx, elb_ry, FX (1.9), c_body.r, c_body.g, c_body.b, 255);
++  sdf_capsule (buf, elb_rx, elb_ry, hand_rx, hand_ry, FX (1.7), c_body.r, c_body.g, c_body.b, 255);
 +
-+  /* 6. Clean classic white Head */
-+  sdf_circle (buf, head_x, head_y, head_r, 248, 250, 252, 255);
++  /* 6. Clean Head */
++  sdf_circle (buf, head_x, head_y, head_r, c_head.r, c_head.g, c_head.b, 255);
 +
 +  /* 7. Scarf collar at neck */
 +  sdf_capsule (buf, neck_x - FX (2.8), neck_y + FX (0.5),
-+               neck_x + FX (2.8), neck_y + FX (0.5), FX (2.0), 0, 136, 255, 255);
++               neck_x + FX (2.8), neck_y + FX (0.5), FX (2.0), c_scarf.r, c_scarf.g, c_scarf.b, 255);
 +
-+  /* 8. Blue Lightsaber & Slash Trail */
++  /* 8. Lightsaber & Slash Trail */
 +  if (p.saber_len > FX (0.5))
 +    {
 +      grub_int32_t sb_b = p.saber_ang >> FX_SHIFT;
@@ -1942,7 +1254,7 @@
 +      fx_t bx1 = hx1 + fx_mul (fx_sin (sb_b), p.saber_len);
 +      fx_t by1 = hy1 - fx_mul (fx_cos (sb_b), p.saber_len);
 +
-+      /* Translucent cyan slash trail arc */
++      /* Translucent slash trail arc */
 +      if (p.trail_alpha > FX (0.05))
 +        {
 +          int step;
@@ -1956,17 +1268,17 @@
 +              fx_t tx1 = hand_rx + fx_mul (fx_sin (ab), p.saber_len + FX (4.0));
 +              fx_t ty1 = hand_ry - fx_mul (fx_cos (ab), p.saber_len + FX (4.0));
 +              grub_uint8_t ta = (grub_uint8_t) (((65 + step * 35) * p.trail_alpha) >> FX_SHIFT);
-+              sdf_capsule (buf, tx0, ty0, tx1, ty1, FX (2.2), 56, 189, 248, ta);
++              sdf_capsule (buf, tx0, ty0, tx1, ty1, FX (2.2), c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, ta);
 +            }
-+          draw_sparks (buf, bx1, by1, (grub_uint32_t) now_ms, p.spark_amt);
++          draw_sparks (buf, bx1, by1, (grub_uint32_t) eff_ms, p.spark_amt);
 +        }
 +
 +      /* Dark hilt */
 +      sdf_capsule (buf, hand_rx, hand_ry, hx1, hy1, FX (1.3), 30, 41, 59, 255);
-+      /* Electric blue outer halo + cyan mid + pure white core */
-+      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (2.6), 0, 136, 255, 115);
-+      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (1.6), 56, 189, 248, 195);
-+      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (0.75), 255, 255, 255, 255);
++      /* Outer halo + mid + core */
++      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (2.6), c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, 115);
++      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (1.6), c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, 195);
++      sdf_capsule (buf, hx1, hy1, bx1, by1, FX (0.75), c_sc_core.r, c_sc_core.g, c_sc_core.b, 255);
 +    }
 +
 +  /* 9. Energy Charge Sphere + Converging Particles */
@@ -1976,31 +1288,31 @@
 +      fx_t cy = (hand_ly + hand_ry) >> 1;
 +      fx_t cr = FX (2.2) + fx_mul (FX (4.0), p.charge_amt);
 +      int k;
-+      sdf_circle (buf, cx, cy, cr + FX (2.5), 0, 136, 255, 105);
-+      sdf_circle (buf, cx, cy, cr, 56, 189, 248, 200);
-+      sdf_circle (buf, cx, cy, fx_mul (cr, FX (0.48)), 255, 255, 255, 255);
++      sdf_circle (buf, cx, cy, cr + FX (2.5), c_beam.r, c_beam.g, c_beam.b, 105);
++      sdf_circle (buf, cx, cy, cr, c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, 200);
++      sdf_circle (buf, cx, cy, fx_mul (cr, FX (0.48)), c_sc_core.r, c_sc_core.g, c_sc_core.b, 255);
 +      for (k = 0; k < 4; k++)
 +        {
-+          grub_int32_t pb = (grub_int32_t) ((now_ms * 2 + k * 256) % 1024);
-+          fx_t pr = FX (11.0) - ((grub_int32_t) (((now_ms / 18 + k * 3) % 10)) << 16);
++          grub_int32_t pb = (grub_int32_t) ((eff_ms * 2 + k * 256) % 1024);
++          fx_t pr = FX (11.0) - ((grub_int32_t) (((eff_ms / 18 + k * 3) % 10)) << 16);
 +          fx_t px = cx + fx_mul (fx_cos (pb), pr);
 +          fx_t py = cy + fx_mul (fx_sin (pb), pr);
-+          sdf_circle (buf, px, py, FX (0.9), 186, 230, 253, 210);
++          sdf_circle (buf, px, py, FX (0.9), c_spark.r, c_spark.g, c_spark.b, 210);
 +        }
 +    }
 +
-+  /* 10. Blue Power Beam Blast */
++  /* 10. Power Beam Blast */
 +  if (p.blast_amt > FX (0.05))
 +    {
 +      fx_t bx0 = ((hand_lx + hand_rx) >> 1) + FX (2.0);
 +      fx_t by0 = (hand_ly + hand_ry) >> 1;
 +      fx_t bx1 = fx_lerp (bx0 + FX (10.0), FX (246.0), p.blast_amt);
 +      grub_uint8_t ba = (grub_uint8_t) ((255 * p.blast_amt) >> FX_SHIFT);
-+      sdf_capsule (buf, bx0, by0, bx1, by0, FX (5.4), 0, 136, 255, (grub_uint8_t) ((ba * 115) / 255));
-+      sdf_capsule (buf, bx0, by0, bx1, by0, FX (3.1), 56, 189, 248, (grub_uint8_t) ((ba * 210) / 255));
-+      sdf_capsule (buf, bx0, by0, bx1, by0, FX (1.35), 255, 255, 255, ba);
-+      sdf_circle (buf, bx1, by0, FX (4.2), 186, 230, 253, ba);
-+      draw_sparks (buf, bx1, by0, (grub_uint32_t) now_ms, p.spark_amt);
++      sdf_capsule (buf, bx0, by0, bx1, by0, FX (5.4), c_beam.r, c_beam.g, c_beam.b, (grub_uint8_t) ((ba * 115) / 255));
++      sdf_capsule (buf, bx0, by0, bx1, by0, FX (3.1), c_sc_glow.r, c_sc_glow.g, c_sc_glow.b, (grub_uint8_t) ((ba * 210) / 255));
++      sdf_capsule (buf, bx0, by0, bx1, by0, FX (1.35), c_sc_core.r, c_sc_core.g, c_sc_core.b, ba);
++      sdf_circle (buf, bx1, by0, FX (4.2), c_spark.r, c_spark.g, c_spark.b, ba);
++      draw_sparks (buf, bx1, by0, (grub_uint32_t) eff_ms, p.spark_amt);
 +    }
 +
 +  return s_stick_bmp;
@@ -2008,3 +1320,1616 @@
 +
 +#endif /* GRUBUI_STICKMAN_H */
 \ Nenhum caractere de nova linha no final do arquivo
+diff -ruN a/grub-core/gfxmenu/gui_box.c b/grub-core/gfxmenu/gui_box.c
+--- a/grub-core/gfxmenu/gui_box.c	2026-12-29 23:27:28.867607994 -0300
++++ b/grub-core/gfxmenu/gui_box.c	2026-12-29 23:27:28.824200815 -0300
+@@ -242,23 +242,47 @@
+   grub_video_get_area_status (&box_area_status);
+ 
+   grub_gui_set_viewport (&self->bounds, &vpsave);
+-  for (cur = self->chead.next; cur != &self->ctail; cur = cur->next)
+-    {
+-      grub_gui_component_t comp = cur->component;
+-      grub_video_rect_t r;
+-      comp->ops->get_bounds(comp, &r);
++  {
++    grub_video_rect_t local_reg;
++    int lx = (int) region->x - (int) self->bounds.x;
++    int ly = (int) region->y - (int) self->bounds.y;
++    int lw = (int) region->width;
++    int lh = (int) region->height;
++    if (lx < 0)
++      {
++        lw += lx;
++        lx = 0;
++      }
++    if (ly < 0)
++      {
++        lh += ly;
++        ly = 0;
++      }
++    if (lw > 0 && lh > 0)
++      {
++        local_reg.x = (unsigned) lx;
++        local_reg.y = (unsigned) ly;
++        local_reg.width = (unsigned) lw;
++        local_reg.height = (unsigned) lh;
++        for (cur = self->chead.next; cur != &self->ctail; cur = cur->next)
++          {
++            grub_gui_component_t comp = cur->component;
++            grub_video_rect_t r;
++            comp->ops->get_bounds(comp, &r);
+ 
+-      if (!grub_video_have_common_points (region, &r))
+-        continue;
++            if (!grub_video_have_common_points (&local_reg, &r))
++              continue;
+ 
+-      /* Paint the child.  */
+-      if (box_area_status == GRUB_VIDEO_AREA_ENABLED
+-          && grub_video_bounds_inside_region (&r, region))
+-        grub_video_set_area_status (GRUB_VIDEO_AREA_DISABLED);
+-      comp->ops->paint (comp, region);
+-      if (box_area_status == GRUB_VIDEO_AREA_ENABLED)
+-        grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
+-    }
++            /* Paint the child.  */
++            if (box_area_status == GRUB_VIDEO_AREA_ENABLED
++                && grub_video_bounds_inside_region (&r, &local_reg))
++              grub_video_set_area_status (GRUB_VIDEO_AREA_DISABLED);
++            comp->ops->paint (comp, &local_reg);
++            if (box_area_status == GRUB_VIDEO_AREA_ENABLED)
++              grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++          }
++      }
++  }
+   grub_gui_restore_viewport (&vpsave);
+ }
+ 
+diff -ruN a/grub-core/gfxmenu/gui_image.c b/grub-core/gfxmenu/gui_image.c
+--- a/grub-core/gfxmenu/gui_image.c	2026-12-29 23:27:28.868608004 -0300
++++ b/grub-core/gfxmenu/gui_image.c	2026-12-29 23:27:28.868479848 -0300
+@@ -34,6 +34,7 @@
+   char *theme_dir;
+   struct grub_video_bitmap *raw_bitmap;
+   struct grub_video_bitmap *bitmap;
++  int borrowed_bitmap;
+ };
+ 
+ typedef struct grub_gui_image *grub_gui_image_t;
+@@ -43,11 +44,14 @@
+ {
+   grub_gui_image_t self = vself;
+ 
+-  /* Free the scaled bitmap, unless it's a reference to the raw bitmap.  */
+-  if (self->bitmap && (self->bitmap != self->raw_bitmap))
+-    grub_video_bitmap_destroy (self->bitmap);
+-  if (self->raw_bitmap)
+-    grub_video_bitmap_destroy (self->raw_bitmap);
++  /* Free the scaled bitmap, unless it's a reference to the raw bitmap or borrowed.  */
++  if (! self->borrowed_bitmap)
++    {
++      if (self->bitmap && (self->bitmap != self->raw_bitmap))
++        grub_video_bitmap_destroy (self->bitmap);
++      if (self->raw_bitmap)
++        grub_video_bitmap_destroy (self->raw_bitmap);
++    }
+ 
+   grub_free (self);
+ }
+@@ -76,11 +80,14 @@
+   if (!grub_video_have_common_points (region, &self->bounds))
+     return;
+ 
++  int bw = grub_video_bitmap_get_width (self->bitmap);
++  int bh = grub_video_bitmap_get_height (self->bitmap);
++  int ox = ((int) self->bounds.width > bw) ? ((int) self->bounds.width - bw) / 2 : 0;
++  int oy = ((int) self->bounds.height > bh) ? ((int) self->bounds.height - bh) / 2 : 0;
++
+   grub_gui_set_viewport (&self->bounds, &vpsave);
+   grub_video_blit_bitmap (self->bitmap, GRUB_VIDEO_BLIT_BLEND,
+-                          0, 0, 0, 0,
+-                          grub_video_bitmap_get_width (self->bitmap),
+-                          grub_video_bitmap_get_height (self->bitmap));
++                          ox, oy, 0, 0, bw, bh);
+   grub_gui_restore_viewport (&vpsave);
+ }
+ 
+@@ -104,6 +111,9 @@
+   signed width;
+   signed height;
+ 
++  if (self->borrowed_bitmap)
++    return GRUB_ERR_NONE;
++
+   if (! self->raw_bitmap)
+     {
+       if (self->bitmap)
+@@ -265,3 +275,25 @@
+   return (grub_gui_component_t) image;
+ }
+ 
++void
++grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
++                                    struct grub_video_bitmap *bmp);
++void
++grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
++                                    struct grub_video_bitmap *bmp)
++{
++  grub_gui_image_t self = (grub_gui_image_t) comp;
++  if (! self)
++    return;
++  if (! self->borrowed_bitmap)
++    {
++      if (self->bitmap && (self->bitmap != self->raw_bitmap))
++        grub_video_bitmap_destroy (self->bitmap);
++      if (self->raw_bitmap)
++        grub_video_bitmap_destroy (self->raw_bitmap);
++    }
++  self->raw_bitmap = 0;
++  self->bitmap = bmp;
++  self->borrowed_bitmap = 1;
++}
++
+diff -ruN a/grub-core/gfxmenu/gui_label.c b/grub-core/gfxmenu/gui_label.c
+--- a/grub-core/gfxmenu/gui_label.c	2026-12-29 23:27:28.869133847 -0300
++++ b/grub-core/gfxmenu/gui_label.c	2026-12-29 23:27:28.869044742 -0300
+@@ -192,7 +192,14 @@
+ label_set_property (void *vself, const char *name, const char *value)
+ {
+   grub_gui_label_t self = vself;
+-  if (grub_strcmp (name, "text") == 0)
++  if (grub_strcmp (name, "raw_text") == 0)
++    {
++      grub_free (self->text);
++      grub_free (self->template);
++      self->template = NULL;
++      self->text = grub_strdup (value ? value : "");
++    }
++  else if (grub_strcmp (name, "text") == 0)
+     {
+       grub_free (self->text);
+       grub_free (self->template);
+@@ -244,7 +251,9 @@
+     }
+   else if (grub_strcmp (name, "font") == 0)
+     {
+-      self->font = grub_font_get (value);
++      grub_font_t f = grub_font_get (value);
++      if (f)
++        self->font = f;
+     }
+   else if (grub_strcmp (name, "color") == 0)
+     {
+diff -ruN a/grub-core/gfxmenu/icon_manager.c b/grub-core/gfxmenu/icon_manager.c
+--- a/grub-core/gfxmenu/icon_manager.c	2026-12-29 23:27:28.908608422 -0300
++++ b/grub-core/gfxmenu/icon_manager.c	2026-12-29 23:27:28.869214913 -0300
+@@ -41,6 +41,7 @@
+ struct grub_gfxmenu_icon_manager
+ {
+   char *theme_path;
++  char *icons_subdir;
+   int icon_width;
+   int icon_height;
+ 
+@@ -59,6 +60,7 @@
+     return 0;
+ 
+   mgr->theme_path = 0;
++  mgr->icons_subdir = grub_strdup ("icons/");
+   mgr->icon_width = 0;
+   mgr->icon_height = 0;
+ 
+@@ -80,6 +82,7 @@
+ {
+   grub_gfxmenu_icon_manager_clear_cache (mgr);
+   grub_free (mgr->theme_path);
++  grub_free (mgr->icons_subdir);
+   grub_free (mgr);
+ }
+ 
+@@ -132,6 +135,15 @@
+   mgr->icon_height = height;
+ }
+ 
++void
++grub_gfxmenu_icon_manager_set_subdir (grub_gfxmenu_icon_manager_t mgr,
++                                      const char *subdir)
++{
++  grub_gfxmenu_icon_manager_clear_cache (mgr);
++  grub_free (mgr->icons_subdir);
++  mgr->icons_subdir = subdir ? grub_strdup (subdir) : grub_strdup ("icons/");
++}
++
+ /* Try to load an icon for the specified CLASS_NAME in the directory DIR.
+    Returns 0 if the icon could not be loaded, or returns a pointer to a new
+    bitmap if it was successful.  */
+@@ -195,14 +207,26 @@
+   char *icons_dir;
+   struct grub_video_bitmap *icon;
+   icon = 0;
+-  /* First try the theme's own icons, from "grub/themes/NAME/icons/"  */
+-  icons_dir = grub_resolve_relative_path (theme_dir, "icons/");
++  /* First try the configured subdir (e.g. "icons_big/" or "icons/").  */
++  const char *subdir = mgr->icons_subdir ? mgr->icons_subdir : "icons/";
++  icons_dir = grub_resolve_relative_path (theme_dir, subdir);
+   if (icons_dir)
+     {
+       icon = try_loading_icon (mgr, icons_dir, class_name);
+       grub_free (icons_dir);
+     }
+ 
++  /* Fallback to standard "icons/" if custom subdir did not have it.  */
++  if (! icon && grub_strcmp (subdir, "icons/") != 0)
++    {
++      icons_dir = grub_resolve_relative_path (theme_dir, "icons/");
++      if (icons_dir)
++        {
++          icon = try_loading_icon (mgr, icons_dir, class_name);
++          grub_free (icons_dir);
++        }
++    }
++
+   grub_free (theme_dir);
+   if (! icon)
+     {
+diff -ruN a/grub-core/gfxmenu/view.c b/grub-core/gfxmenu/view.c
+--- a/grub-core/gfxmenu/view.c	2026-12-29 23:27:28.824119487 -0300
++++ b/grub-core/gfxmenu/view.c	2026-12-29 23:27:28.824021312 -0300
+@@ -36,6 +36,22 @@
+ #include <grub/gfxmenu_view.h>
+ #include <grub/gui_string_util.h>
+ #include <grub/icon_manager.h>
++
++extern void grub_gui_image_set_borrowed_bitmap (grub_gui_component_t comp,
++                                                struct grub_video_bitmap *bmp);
++
++static grub_gfxmenu_icon_manager_t g_grubui_big_icon_mgr = 0;
++
++/* Static RAM cache for scaled wallpaper across submenu/refresh transitions. */
++static struct grub_video_bitmap *s_cached_bg_bitmap = 0;
++static char *s_cached_bg_theme = 0;
++static int s_cached_bg_w = 0;
++static int s_cached_bg_h = 0;
++
++static struct grub_video_bitmap *s_preview_card_bmp = 0;
++
++#include "grubui_config.h"
++#include "grubui_stickman.h"
+ #include <grub/i18n.h>
+ #include <grub/charset.h>
+ 
+@@ -136,7 +152,8 @@
+       grub_free (p);
+     }
+   grub_video_bitmap_destroy (view->raw_desktop_image);
+-  grub_video_bitmap_destroy (view->scaled_desktop_image);
++  if (view->scaled_desktop_image != s_cached_bg_bitmap)
++    grub_video_bitmap_destroy (view->scaled_desktop_image);
+   if (view->terminal_box)
+     view->terminal_box->destroy (view->terminal_box);
+   grub_free (view->terminal_font_name);
+@@ -145,6 +162,16 @@
+   grub_free (view->theme_path);
+   if (view->menu_title_offset)
+     grub_free (view->menu_title_offset);
++  if (s_preview_card_bmp)
++    {
++      grub_video_bitmap_destroy (s_preview_card_bmp);
++      s_preview_card_bmp = 0;
++    }
++  if (g_grubui_big_icon_mgr)
++    {
++      grub_gfxmenu_icon_manager_destroy (g_grubui_big_icon_mgr);
++      g_grubui_big_icon_mgr = 0;
++    }
+   if (view->canvas)
+     view->canvas->component.ops->destroy (view->canvas);
+   grub_free (view);
+@@ -261,6 +288,982 @@
+     }
+ }
+ 
++struct grubui_preview_refs
++{
++  grub_gui_component_t bg;
++  grub_gui_component_t box;
++  grub_gui_component_t icon;
++  grub_gui_component_t title;
++  grub_gui_component_t main_title;
++};
++
++#define GRUBUI_BG_CACHE_MAX 32
++
++struct grubui_bg_cache_entry
++{
++  char cls[64];
++  struct grub_video_bitmap *bmp;
++  grub_uint32_t last_used;
++};
++
++static struct grubui_bg_cache_entry s_bg_cache[GRUBUI_BG_CACHE_MAX];
++static char *s_bg_cache_theme = 0;
++static int s_bg_cache_w = 0;
++static int s_bg_cache_h = 0;
++static grub_uint32_t s_bg_lru_tick = 0;
++static struct grub_video_bitmap *s_last_bg_bmp = 0;
++static int s_bg_dirty = 0;
++static int s_bg_pending = 0;
++static int s_bg_pending_selected = -1;
++static grub_uint64_t s_bg_pending_time_ms = 0;
++static int s_bg_initial_draw = 0;
++
++static void
++grubui_bg_cache_clear (void)
++{
++  int i;
++  for (i = 0; i < GRUBUI_BG_CACHE_MAX; i++)
++    {
++      if (s_bg_cache[i].bmp)
++        grub_video_bitmap_destroy (s_bg_cache[i].bmp);
++      s_bg_cache[i].bmp = 0;
++      s_bg_cache[i].cls[0] = '\0';
++      s_bg_cache[i].last_used = 0;
++    }
++  grub_free (s_bg_cache_theme);
++  s_bg_cache_theme = 0;
++  s_bg_cache_w = 0;
++  s_bg_cache_h = 0;
++  s_last_bg_bmp = 0;
++}
++
++static struct grub_video_bitmap *
++grubui_bg_cache_find (const char *cls)
++{
++  int i;
++  int max_slots = g_grubui_cfg.diag_cache_slots;
++  if (max_slots < 1) max_slots = 1;
++  if (max_slots > GRUBUI_BG_CACHE_MAX) max_slots = GRUBUI_BG_CACHE_MAX;
++  if (! cls || ! cls[0])
++    return 0;
++  for (i = 0; i < max_slots; i++)
++    {
++      if (s_bg_cache[i].bmp && grub_strcmp (s_bg_cache[i].cls, cls) == 0)
++        {
++          s_bg_cache[i].last_used = ++s_bg_lru_tick;
++          return s_bg_cache[i].bmp;
++        }
++    }
++  return 0;
++}
++
++static void
++grubui_bg_cache_insert (const char *cls, struct grub_video_bitmap *bmp)
++{
++  int i;
++  int slot = -1;
++  int max_slots = g_grubui_cfg.diag_cache_slots;
++  grub_uint32_t oldest = 0xFFFFFFFFU;
++  if (max_slots < 1) max_slots = 1;
++  if (max_slots > GRUBUI_BG_CACHE_MAX) max_slots = GRUBUI_BG_CACHE_MAX;
++  if (! cls || ! cls[0] || ! bmp)
++    return;
++  for (i = 0; i < max_slots; i++)
++    {
++      if (! s_bg_cache[i].bmp)
++        {
++          slot = i;
++          break;
++        }
++      if (s_bg_cache[i].last_used < oldest)
++        {
++          oldest = s_bg_cache[i].last_used;
++          slot = i;
++        }
++    }
++  if (slot < 0)
++    slot = 0;
++  if (s_bg_cache[slot].bmp)
++    grub_video_bitmap_destroy (s_bg_cache[slot].bmp);
++  grub_strncpy (s_bg_cache[slot].cls, cls, sizeof (s_bg_cache[slot].cls) - 1);
++  s_bg_cache[slot].cls[sizeof (s_bg_cache[slot].cls) - 1] = '\0';
++  s_bg_cache[slot].bmp = bmp;
++  s_bg_cache[slot].last_used = ++s_bg_lru_tick;
++}
++
++static struct grub_video_bitmap *
++grubui_build_diagonal_bg (struct grub_video_bitmap *raw_bmp, int dst_w, int dst_h)
++{
++  struct grub_video_bitmap *dst = 0;
++  grub_uint8_t *dst_data;
++  const grub_uint8_t *src_data;
++  int src_w, src_h, src_pitch, src_bpp;
++  unsigned int r_pos, g_pos, b_pos;
++  int dst_pitch;
++  grub_int64_t x_top_q8;
++  int x, y;
++
++  if (! raw_bmp || dst_w <= 0 || dst_h <= 0)
++    return 0;
++  if (grub_video_bitmap_create (&dst, dst_w, dst_h,
++                                GRUB_VIDEO_BLIT_FORMAT_RGBA_8888) != GRUB_ERR_NONE)
++    {
++      grub_errno = GRUB_ERR_NONE;
++      return 0;
++    }
++
++  src_w = (int) raw_bmp->mode_info.width;
++  src_h = (int) raw_bmp->mode_info.height;
++  src_pitch = (int) raw_bmp->mode_info.pitch;
++  src_bpp = (int) raw_bmp->mode_info.bytes_per_pixel;
++  r_pos = raw_bmp->mode_info.red_field_pos;
++  g_pos = raw_bmp->mode_info.green_field_pos;
++  b_pos = raw_bmp->mode_info.blue_field_pos;
++  src_data = (const grub_uint8_t *) raw_bmp->data;
++  dst_data = (grub_uint8_t *) dst->data;
++  dst_pitch = (int) dst->mode_info.pitch;
++
++  if (src_w <= 0 || src_h <= 0 || src_bpp < 3)
++    {
++      grub_video_bitmap_destroy (dst);
++      return 0;
++    }
++
++  x_top_q8 = (41 * (grub_int64_t) dst_w * 256) / 45;
++  grubui_rgb_t lc = g_grubui_cfg.diag_line_color;
++  int lw = g_grubui_cfg.diag_line_width;
++  int lglow = g_grubui_cfg.diag_line_glow;
++  int vig_max = (g_grubui_cfg.diag_vignette_strength * 256) / 100;
++  grub_int64_t core_q8 = (grub_int64_t) lw * 128;
++  grub_int64_t halo_q8 = (lw > 0 && lglow) ? 384 : 0;
++
++  for (y = 0; y < dst_h; y++)
++    {
++      grub_uint8_t *row_dst = dst_data + y * dst_pitch;
++      int sy = (int) (((grub_int64_t) y * src_h) / dst_h);
++      const grub_uint8_t *row_src;
++      grub_int64_t diag_x_q8;
++      int vig_y = 256;
++
++      if (sy >= src_h)
++        sy = src_h - 1;
++      row_src = src_data + sy * src_pitch;
++      diag_x_q8 = (x_top_q8 * (grub_int64_t) (dst_h - y)) / dst_h;
++
++      if (vig_max > 0 && y > (dst_h * 82) / 100)
++        {
++          int dy = y - (dst_h * 82) / 100;
++          int span = (dst_h * 18) / 100;
++          if (span > 0)
++            vig_y = 256 - (dy * vig_max) / span;
++        }
++
++      for (x = 0; x < dst_w; x++)
++        {
++          grub_int64_t dist_q8 = ((grub_int64_t) x * 256) - diag_x_q8;
++          grub_uint8_t *px = row_dst + x * 4;
++
++          if (lw == 0 && vig_max == 0)
++            {
++              int sx = (int) (((grub_int64_t) x * src_w) / dst_w);
++              const grub_uint8_t *sp;
++              grub_uint32_t raw_val = 0;
++              if (sx >= src_w)
++                sx = src_w - 1;
++              sp = row_src + sx * src_bpp;
++              if (src_bpp == 4)
++                raw_val = *(const grub_uint32_t *) sp;
++              else
++                raw_val = (grub_uint32_t) sp[0]
++                          | ((grub_uint32_t) sp[1] << 8)
++                          | ((grub_uint32_t) sp[2] << 16);
++              px[0] = (grub_uint8_t) ((raw_val >> r_pos) & 0xFF);
++              px[1] = (grub_uint8_t) ((raw_val >> g_pos) & 0xFF);
++              px[2] = (grub_uint8_t) ((raw_val >> b_pos) & 0xFF);
++              px[3] = 255;
++              continue;
++            }
++
++          if (dist_q8 < -halo_q8 - 128)
++            {
++              px[0] = 0;
++              px[1] = 0;
++              px[2] = 0;
++              px[3] = 0;
++            }
++          else
++            {
++              int sx = (int) (((grub_int64_t) x * src_w) / dst_w);
++              const grub_uint8_t *sp;
++              grub_uint32_t raw_val = 0;
++              int sr, sg, sb;
++
++              if (sx >= src_w)
++                sx = src_w - 1;
++              sp = row_src + sx * src_bpp;
++              if (src_bpp == 4)
++                raw_val = *(const grub_uint32_t *) sp;
++              else
++                raw_val = (grub_uint32_t) sp[0]
++                          | ((grub_uint32_t) sp[1] << 8)
++                          | ((grub_uint32_t) sp[2] << 16);
++
++              sr = (int) ((raw_val >> r_pos) & 0xFF);
++              sg = (int) ((raw_val >> g_pos) & 0xFF);
++              sb = (int) ((raw_val >> b_pos) & 0xFF);
++
++              /* Subtle edge/bottom vignette */
++              if (vig_max > 0 && dist_q8 < 12288 && dist_q8 > core_q8 + 128)
++                {
++                  int vig_min = 256 - ((vig_max * 2) / 3);
++                  int vig_x = vig_min + (int) (((dist_q8 - core_q8) * (256 - vig_min)) / 12288);
++                  if (vig_x > 256) vig_x = 256;
++                  sr = (sr * vig_x) >> 8;
++                  sg = (sg * vig_x) >> 8;
++                  sb = (sb * vig_x) >> 8;
++                }
++              if (vig_y < 256)
++                {
++                  sr = (sr * vig_y) >> 8;
++                  sg = (sg * vig_y) >> 8;
++                  sb = (sb * vig_y) >> 8;
++                }
++
++              if (lw == 0)
++                {
++                  if (dist_q8 < 0)
++                    {
++                      int a = (int) (((128 + dist_q8) * 255) / 128);
++                      if (a < 0) a = 0;
++                      if (a > 255) a = 255;
++                      px[0] = (grub_uint8_t) sr;
++                      px[1] = (grub_uint8_t) sg;
++                      px[2] = (grub_uint8_t) sb;
++                      px[3] = (grub_uint8_t) a;
++                    }
++                  else
++                    {
++                      px[0] = (grub_uint8_t) sr;
++                      px[1] = (grub_uint8_t) sg;
++                      px[2] = (grub_uint8_t) sb;
++                      px[3] = 255;
++                    }
++                }
++              else if (dist_q8 < 0)
++                {
++                  grub_int64_t span = halo_q8 + 128;
++                  int a = (int) (((span + dist_q8) * 255) / span);
++                  if (a < 0) a = 0;
++                  if (a > 255) a = 255;
++                  px[0] = lc.r;
++                  px[1] = lc.g;
++                  px[2] = lc.b;
++                  px[3] = (grub_uint8_t) a;
++                }
++              else if (dist_q8 <= core_q8)
++                {
++                  px[0] = lc.r;
++                  px[1] = lc.g;
++                  px[2] = lc.b;
++                  px[3] = 255;
++                }
++              else if (dist_q8 <= core_q8 + 256)
++                {
++                  int t = (int) (dist_q8 - core_q8);
++                  int inv = 256 - t;
++                  px[0] = (grub_uint8_t) ((lc.r * inv + sr * t) >> 8);
++                  px[1] = (grub_uint8_t) ((lc.g * inv + sg * t) >> 8);
++                  px[2] = (grub_uint8_t) ((lc.b * inv + sb * t) >> 8);
++                  px[3] = 255;
++                }
++              else
++                {
++                  px[0] = (grub_uint8_t) sr;
++                  px[1] = (grub_uint8_t) sg;
++                  px[2] = (grub_uint8_t) sb;
++                  px[3] = 255;
++                }
++            }
++        }
++    }
++
++  return dst;
++}
++
++static struct grub_video_bitmap *
++grubui_try_load_wallpaper_for_class (const char *theme_dir, const char *cls,
++                                     int dst_w, int dst_h)
++{
++  char path[512];
++  struct grub_video_bitmap *raw_bmp = 0;
++  struct grub_video_bitmap *diag_bmp = 0;
++  const char *exts[2] = { "jpg", "png" };
++  int i;
++
++  if (! theme_dir || ! cls || ! cls[0])
++    return 0;
++
++  for (i = 0; i < 2; i++)
++    {
++      grub_snprintf (path, sizeof (path), "%s/wallpapers/%s.%s",
++                     theme_dir, cls, exts[i]);
++      if (grub_video_bitmap_load (&raw_bmp, path) == GRUB_ERR_NONE && raw_bmp)
++        {
++          if (g_grubui_cfg.diag_line_width == 0
++              && g_grubui_cfg.diag_vignette_strength == 0
++              && (int) raw_bmp->mode_info.width == dst_w
++              && (int) raw_bmp->mode_info.height == dst_h)
++            return raw_bmp;
++          diag_bmp = grubui_build_diagonal_bg (raw_bmp, dst_w, dst_h);
++          grub_video_bitmap_destroy (raw_bmp);
++          if (diag_bmp)
++            return diag_bmp;
++        }
++      grub_errno = GRUB_ERR_NONE;
++      raw_bmp = 0;
++    }
++  return 0;
++}
++
++static struct grub_video_bitmap *
++grubui_get_diagonal_bg (grub_gfxmenu_view_t view, grub_menu_entry_t entry,
++                        int dst_w, int dst_h)
++{
++  char theme_dir[256];
++  char *slash;
++  struct grub_menu_entry_class *c;
++  const char *primary_cls = "default";
++  struct grub_video_bitmap *bmp = 0;
++
++  if (! view || ! view->theme_path || dst_w <= 0 || dst_h <= 0)
++    return 0;
++
++  grubui_config_load (view->theme_path);
++  if (! g_grubui_cfg.diag_enabled)
++    return 0;
++
++  if (! s_bg_cache_theme
++      || grub_strcmp (view->theme_path, s_bg_cache_theme) != 0
++      || s_bg_cache_w != dst_w || s_bg_cache_h != dst_h)
++    {
++      grubui_bg_cache_clear ();
++      s_bg_cache_theme = grub_strdup (view->theme_path);
++      s_bg_cache_w = dst_w;
++      s_bg_cache_h = dst_h;
++    }
++
++  if (entry && entry->classes && entry->classes->name && entry->classes->name[0])
++    primary_cls = entry->classes->name;
++
++  bmp = grubui_bg_cache_find (primary_cls);
++  if (bmp)
++    return bmp;
++
++  grub_strncpy (theme_dir, view->theme_path, sizeof (theme_dir) - 1);
++  theme_dir[sizeof (theme_dir) - 1] = '\0';
++  slash = grub_strrchr (theme_dir, '/');
++  if (slash)
++    *slash = '\0';
++
++  if (entry)
++    {
++      for (c = entry->classes; c; c = c->next)
++        {
++          if (! c->name || ! c->name[0])
++            continue;
++          bmp = grubui_try_load_wallpaper_for_class (theme_dir, c->name,
++                                                     dst_w, dst_h);
++          if (bmp)
++            {
++              grubui_bg_cache_insert (primary_cls, bmp);
++              return bmp;
++            }
++        }
++    }
++
++  bmp = grubui_bg_cache_find ("default");
++  if (! bmp)
++    {
++      char def_name[64];
++      char *dot;
++      grub_strncpy (def_name, g_grubui_cfg.diag_default_wallpaper, sizeof (def_name) - 1);
++      def_name[sizeof (def_name) - 1] = '\0';
++      dot = grub_strrchr (def_name, '.');
++      if (dot)
++        *dot = '\0';
++      if (! def_name[0])
++        grub_strncpy (def_name, "default", sizeof (def_name) - 1);
++      bmp = grubui_try_load_wallpaper_for_class (theme_dir, def_name,
++                                                 dst_w, dst_h);
++      if (! bmp && grub_strcmp (def_name, "default") != 0)
++        bmp = grubui_try_load_wallpaper_for_class (theme_dir, "default",
++                                                   dst_w, dst_h);
++      if (bmp)
++        grubui_bg_cache_insert ("default", bmp);
++    }
++  return bmp;
++}
++
++static struct grub_video_bitmap *
++grubui_build_preview_card (struct grub_video_bitmap *icon_bmp,
++                           int card_w, int card_h)
++{
++  struct grub_video_bitmap *card = 0;
++  grub_uint8_t *dst_data;
++  int dst_pitch;
++  int rad = g_grubui_cfg.card_border_radius;
++  int bg_a = g_grubui_cfg.card_bg_alpha;
++  grubui_rgb_t bg_c = g_grubui_cfg.card_bg_color;
++  grubui_rgb_t ac_c = g_grubui_cfg.accent_color;
++  int x, y;
++
++  if (card_w <= 16 || card_h <= 16)
++    return 0;
++  if (rad < 0) rad = 0;
++  if (rad > card_w / 2 - 2) rad = card_w / 2 - 2;
++  if (rad > card_h / 2 - 2) rad = card_h / 2 - 2;
++  if (bg_a < 0) bg_a = 0;
++  if (bg_a > 255) bg_a = 255;
++
++  if (grub_video_bitmap_create (&card, card_w, card_h,
++                                GRUB_VIDEO_BLIT_FORMAT_RGBA_8888) != GRUB_ERR_NONE)
++    {
++      grub_errno = GRUB_ERR_NONE;
++      return 0;
++    }
++
++  dst_data = (grub_uint8_t *) card->data;
++  dst_pitch = (int) card->mode_info.pitch;
++
++  for (y = 0; y < card_h; y++)
++    {
++      grub_uint8_t *row = dst_data + y * dst_pitch;
++      int dy_c = 0;
++      int in_cy = 0;
++      if (y < rad)
++        {
++          dy_c = rad - y;
++          in_cy = 1;
++        }
++      else if (y >= card_h - rad)
++        {
++          dy_c = y - (card_h - 1 - rad);
++          in_cy = 1;
++        }
++
++      for (x = 0; x < card_w; x++)
++        {
++          grub_uint8_t *px = row + x * 4;
++          int dx_c = 0;
++          int in_cx = 0;
++          int r_out = bg_c.r, g_out = bg_c.g, b_out = bg_c.b, a_out = bg_a;
++
++          if (x < rad)
++            {
++              dx_c = rad - x;
++              in_cx = 1;
++            }
++          else if (x >= card_w - rad)
++            {
++              dx_c = x - (card_w - 1 - rad);
++              in_cx = 1;
++            }
++
++          if (in_cx && in_cy)
++            {
++              int d2_16 = (dx_c * 4) * (dx_c * 4) + (dy_c * 4) * (dy_c * 4);
++              int r_outer = rad * 4;
++              int r_inner = (rad > 2) ? (rad - 2) * 4 : 0;
++              int dist = (int) isqrt64 ((grub_uint64_t) d2_16);
++              if (dist > r_outer + 2)
++                {
++                  r_out = 0; g_out = 0; b_out = 0; a_out = 0;
++                }
++              else if (dist > r_outer - 2)
++                {
++                  int cov = ((r_outer + 2 - dist) * 255) / 4;
++                  if (cov < 0) cov = 0;
++                  if (cov > 255) cov = 255;
++                  r_out = ac_c.r; g_out = ac_c.g; b_out = ac_c.b; a_out = cov;
++                }
++              else if (dist >= r_inner)
++                {
++                  r_out = ac_c.r; g_out = ac_c.g; b_out = ac_c.b; a_out = 255;
++                }
++              else if (dist >= r_inner - 2)
++                {
++                  int t = ((r_inner - dist) * 256) / 2;
++                  int inv = 256 - t;
++                  r_out = (ac_c.r * inv + bg_c.r * t) >> 8;
++                  g_out = (ac_c.g * inv + bg_c.g * t) >> 8;
++                  b_out = (ac_c.b * inv + bg_c.b * t) >> 8;
++                  a_out = (255 * inv + bg_a * t) >> 8;
++                }
++            }
++          else
++            {
++              if (x < 2 || x >= card_w - 2 || y < 2 || y >= card_h - 2)
++                {
++                  r_out = ac_c.r; g_out = ac_c.g; b_out = ac_c.b; a_out = 255;
++                }
++              else if (y == 2 && x >= rad && x < card_w - rad)
++                {
++                  /* Subtle inner top highlight */
++                  r_out = (bg_c.r * 220 + ac_c.r * 36) >> 8;
++                  g_out = (bg_c.g * 220 + ac_c.g * 36) >> 8;
++                  b_out = (bg_c.b * 220 + ac_c.b * 36) >> 8;
++                  a_out = (bg_a + 24 > 255) ? 255 : (bg_a + 24);
++                }
++            }
++
++          px[0] = (grub_uint8_t) r_out;
++          px[1] = (grub_uint8_t) g_out;
++          px[2] = (grub_uint8_t) b_out;
++          px[3] = (grub_uint8_t) a_out;
++        }
++    }
++
++  /* Blit centered icon with Porter-Duff src-over alpha blending */
++  if (icon_bmp && icon_bmp->data)
++    {
++      int iw = (int) icon_bmp->mode_info.width;
++      int ih = (int) icon_bmp->mode_info.height;
++      int ipitch = (int) icon_bmp->mode_info.pitch;
++      int ibpp = (int) icon_bmp->mode_info.bytes_per_pixel;
++      unsigned int r_pos = icon_bmp->mode_info.red_field_pos;
++      unsigned int g_pos = icon_bmp->mode_info.green_field_pos;
++      unsigned int b_pos = icon_bmp->mode_info.blue_field_pos;
++      unsigned int a_pos = icon_bmp->mode_info.reserved_field_pos;
++      int has_alpha = (icon_bmp->mode_info.reserved_mask_size > 0);
++      const grub_uint8_t *idata = (const grub_uint8_t *) icon_bmp->data;
++      int ox = (card_w - iw) / 2;
++      int oy = 18;
++      int iy, ix;
++
++      if (ibpp >= 3)
++        {
++          for (iy = 0; iy < ih; iy++)
++            {
++              int dy = oy + iy;
++              const grub_uint8_t *srow;
++              grub_uint8_t *drow;
++              if (dy < 2 || dy >= card_h - 2)
++                continue;
++              srow = idata + iy * ipitch;
++              drow = dst_data + dy * dst_pitch;
++              for (ix = 0; ix < iw; ix++)
++                {
++                  int dx = ox + ix;
++                  const grub_uint8_t *sp;
++                  grub_uint8_t *dp;
++                  grub_uint32_t raw_val = 0;
++                  int sr, sg, sb, sa, da, inv, out_a;
++                  if (dx < 2 || dx >= card_w - 2)
++                    continue;
++                  sp = srow + ix * ibpp;
++                  if (ibpp == 4)
++                    raw_val = *(const grub_uint32_t *) sp;
++                  else
++                    raw_val = (grub_uint32_t) sp[0]
++                              | ((grub_uint32_t) sp[1] << 8)
++                              | ((grub_uint32_t) sp[2] << 16);
++                  sr = (int) ((raw_val >> r_pos) & 0xFF);
++                  sg = (int) ((raw_val >> g_pos) & 0xFF);
++                  sb = (int) ((raw_val >> b_pos) & 0xFF);
++                  sa = has_alpha ? (int) ((raw_val >> a_pos) & 0xFF) : 255;
++                  if (sa == 0)
++                    continue;
++                  dp = drow + dx * 4;
++                  if (sa == 255)
++                    {
++                      dp[0] = (grub_uint8_t) sr;
++                      dp[1] = (grub_uint8_t) sg;
++                      dp[2] = (grub_uint8_t) sb;
++                      dp[3] = 255;
++                    }
++                  else
++                    {
++                      da = dp[3];
++                      inv = 255 - sa;
++                      out_a = sa + (da * inv) / 255;
++                      if (out_a > 0)
++                        {
++                          int dr = dp[0], dg = dp[1], db = dp[2];
++                          dp[0] = (grub_uint8_t) ((sr * sa + ((dr * da * inv) / 255)) / out_a);
++                          dp[1] = (grub_uint8_t) ((sg * sa + ((dg * da * inv) / 255)) / out_a);
++                          dp[2] = (grub_uint8_t) ((sb * sa + ((db * da * inv) / 255)) / out_a);
++                          dp[3] = (grub_uint8_t) out_a;
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++  return card;
++}
++
++static void
++grubui_find_preview_visit (grub_gui_component_t component, void *userdata)
++{
++  struct grubui_preview_refs *refs = userdata;
++  const char *cid;
++  if (! component || ! component->ops || ! component->ops->get_id)
++    return;
++  cid = component->ops->get_id (component);
++  if (! cid)
++    return;
++  if (grub_strcmp (cid, "__grubui_preview_bg__") == 0)
++    refs->bg = component;
++  else if (grub_strcmp (cid, "__grubui_preview_box__") == 0)
++    refs->box = component;
++  else if (grub_strcmp (cid, "__grubui_preview_icon__") == 0)
++    refs->icon = component;
++  else if (grub_strcmp (cid, "__grubui_preview_title__") == 0)
++    refs->title = component;
++  else if (grub_strcmp (cid, "__grubui_title__") == 0)
++    refs->main_title = component;
++}
++
++static void
++grubui_format_preview_title (const char *src, char *dst, grub_size_t dst_size,
++                            int max_chars)
++{
++  grub_size_t len;
++  int cp_total = 0;
++  int cp_limit;
++  const char *p;
++  char *out = dst;
++  grub_size_t rem = dst_size;
++
++  if (! dst || dst_size == 0)
++    return;
++  dst[0] = '\0';
++  if (! src)
++    return;
++
++  len = grub_strlen (src);
++  if (len >= 4 && grub_strcmp (src + len - 4, " -->") == 0)
++    len -= 4;
++
++  for (grub_size_t i = 0; i < len; i++)
++    {
++      if (((unsigned char) src[i] & 0xC0) != 0x80)
++        cp_total++;
++    }
++
++  cp_limit = (cp_total > max_chars && max_chars > 3) ? (max_chars - 3) : max_chars;
++  p = src;
++  int cp_cur = 0;
++  while ((grub_size_t) (p - src) < len && rem > 1)
++    {
++      unsigned char ch = (unsigned char) *p;
++      if ((ch & 0xC0) != 0x80)
++        {
++          if (cp_cur >= cp_limit)
++            break;
++          cp_cur++;
++        }
++      *out++ = *p++;
++      rem--;
++    }
++
++  if (cp_total > max_chars && rem > 3)
++    {
++      *out++ = '.';
++      *out++ = '.';
++      *out++ = '.';
++    }
++  *out = '\0';
++}
++
++static void
++grubui_resolve_component_bounds (grub_gfxmenu_view_t view,
++                                 grub_gui_component_t comp,
++                                 grub_video_rect_t *bounds)
++{
++  comp->ops->get_bounds (comp, bounds);
++  if ((int) bounds->width <= 0 || (int) bounds->height <= 0)
++    {
++      signed x = grub_fixed_sfs_multiply (view->screen.width, comp->xfrac) + comp->x;
++      signed y = grub_fixed_sfs_multiply (view->screen.height, comp->yfrac) + comp->y;
++      signed w = grub_fixed_sfs_multiply (view->screen.width, comp->wfrac) + comp->w;
++      signed h = grub_fixed_sfs_multiply (view->screen.height, comp->hfrac) + comp->h;
++      if (w <= 0) w = 32;
++      if (h <= 0) h = 32;
++      if (x < 0) x = 0;
++      if (y < 0) y = 0;
++      if (x + w >= (signed) view->screen.width)
++        w = (signed) view->screen.width - x;
++      if (y + h >= (signed) view->screen.height)
++        h = (signed) view->screen.height - y;
++      bounds->x = (unsigned) x;
++      bounds->y = (unsigned) y;
++      bounds->width = (unsigned) (w > 0 ? w : 32);
++      bounds->height = (unsigned) (h > 0 ? h : 32);
++    }
++}
++
++static void
++update_grubui_preview (grub_gfxmenu_view_t view)
++{
++  struct grubui_preview_refs refs = { 0, 0, 0, 0, 0 };
++  grub_menu_entry_t entry;
++  if (! view || ! view->canvas || ! view->menu || view->menu->size <= 0)
++    return;
++  if (view->theme_path)
++    grubui_config_load (view->theme_path);
++  if (view->selected < 0 || view->selected >= view->menu->size)
++    return;
++  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                grubui_find_preview_visit, &refs);
++  if (refs.main_title && g_grubui_cfg.title_text[0])
++    refs.main_title->ops->set_property (refs.main_title, "raw_text",
++                                        g_grubui_cfg.title_text);
++  if (! refs.bg && ! refs.icon && ! refs.title)
++    return;
++  entry = grub_menu_get_entry (view->menu, view->selected);
++  if (! entry)
++    return;
++  if (refs.bg && view->theme_path)
++    {
++      grub_video_rect_t bg_bounds;
++      struct grub_video_bitmap *bg_bmp = 0;
++      if (g_grubui_cfg.diag_enabled)
++        {
++          const char *primary_cls = "default";
++          grubui_resolve_component_bounds (view, refs.bg, &bg_bounds);
++          if (entry->classes && entry->classes->name && entry->classes->name[0])
++            primary_cls = entry->classes->name;
++          if (! s_bg_cache_theme
++              || grub_strcmp (view->theme_path, s_bg_cache_theme) != 0
++              || s_bg_cache_w != (int) bg_bounds.width
++              || s_bg_cache_h != (int) bg_bounds.height)
++            {
++              bg_bmp = grubui_get_diagonal_bg (view, entry,
++                                               bg_bounds.width, bg_bounds.height);
++              s_bg_pending = 0;
++            }
++          else
++            {
++              bg_bmp = grubui_bg_cache_find (primary_cls);
++              if (bg_bmp || s_bg_initial_draw || ! s_last_bg_bmp)
++                {
++                  if (! bg_bmp)
++                    bg_bmp = grubui_get_diagonal_bg (view, entry,
++                                                     bg_bounds.width, bg_bounds.height);
++                  s_bg_pending = 0;
++                }
++              else
++                {
++                  s_bg_pending = 1;
++                  s_bg_pending_selected = view->selected;
++                  s_bg_pending_time_ms = grub_get_time_ms ();
++                  bg_bmp = s_last_bg_bmp;
++                }
++            }
++        }
++      grub_gui_image_set_borrowed_bitmap (refs.bg, bg_bmp);
++      if (bg_bmp != s_last_bg_bmp)
++        {
++          s_last_bg_bmp = bg_bmp;
++          s_bg_dirty = view->double_repaint ? 2 : 1;
++        }
++    }
++  if (refs.icon && view->theme_path)
++    {
++      struct grub_video_bitmap *bmp = 0;
++      struct grub_video_bitmap *card_bmp = 0;
++      if (g_grubui_cfg.preview_enabled)
++        {
++          grub_video_rect_t ibounds;
++          int cw, ch;
++          int isz = g_grubui_cfg.preview_icon_size;
++          if (! g_grubui_big_icon_mgr)
++            {
++              g_grubui_big_icon_mgr = grub_gfxmenu_icon_manager_new ();
++              if (g_grubui_big_icon_mgr)
++                {
++                  grub_gfxmenu_icon_manager_set_theme_path (g_grubui_big_icon_mgr,
++                                                            view->theme_path);
++                  grub_gfxmenu_icon_manager_set_icon_size (g_grubui_big_icon_mgr,
++                                                           isz, isz);
++                  grub_gfxmenu_icon_manager_set_subdir (g_grubui_big_icon_mgr,
++                                                        "icons_big/");
++                }
++            }
++          if (g_grubui_big_icon_mgr)
++            bmp = grub_gfxmenu_icon_manager_get_icon (g_grubui_big_icon_mgr, entry);
++          grubui_resolve_component_bounds (view, refs.icon, &ibounds);
++          cw = ((int) ibounds.width > 0) ? (int) ibounds.width : g_grubui_cfg.preview_card_width;
++          ch = ((int) ibounds.height > 0) ? (int) ibounds.height : g_grubui_cfg.preview_card_height;
++          card_bmp = grubui_build_preview_card (bmp, cw, ch);
++        }
++      grub_gui_image_set_borrowed_bitmap (refs.icon, card_bmp);
++      if (s_preview_card_bmp)
++        grub_video_bitmap_destroy (s_preview_card_bmp);
++      s_preview_card_bmp = card_bmp;
++    }
++  if (refs.title)
++    {
++      refs.title->ops->set_property (refs.title, "color", "#FFFFFF");
++      if (g_grubui_cfg.preview_enabled && g_grubui_cfg.preview_show_title && entry->title)
++        {
++          char title_buf[128];
++          grubui_format_preview_title (entry->title, title_buf, sizeof (title_buf),
++                                       g_grubui_cfg.preview_max_title_chars);
++          refs.title->ops->set_property (refs.title, "raw_text", title_buf);
++        }
++      else
++        {
++          refs.title->ops->set_property (refs.title, "raw_text", "");
++        }
++    }
++}
++
++static void
++redraw_grubui_preview (grub_gfxmenu_view_t view)
++{
++  struct grubui_preview_refs refs = { 0, 0, 0, 0, 0 };
++  grub_video_rect_t bounds;
++  if (! view || ! view->canvas)
++    return;
++  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                grubui_find_preview_visit, &refs);
++  if (s_bg_dirty > 0 && refs.bg)
++    {
++      refs.bg->ops->get_bounds (refs.bg, &bounds);
++      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++      grub_gfxmenu_view_redraw (view, &bounds);
++      s_bg_dirty--;
++      if (refs.icon)
++        {
++          refs.icon->ops->get_bounds (refs.icon, &bounds);
++          grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++          grub_gfxmenu_view_redraw (view, &bounds);
++        }
++      return;
++    }
++  if (refs.icon)
++    {
++      refs.icon->ops->get_bounds (refs.icon, &bounds);
++      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++      grub_gfxmenu_view_redraw (view, &bounds);
++    }
++  else if (refs.title)
++    {
++      refs.title->ops->get_bounds (refs.title, &bounds);
++      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++      grub_gfxmenu_view_redraw (view, &bounds);
++    }
++}
++
++static void
++grubui_find_stickman_visit (grub_gui_component_t component, void *userdata)
++{
++  grub_gui_component_t *out = userdata;
++  const char *cid;
++  if (! component || ! component->ops || ! component->ops->get_id)
++    return;
++  cid = component->ops->get_id (component);
++  if (cid && grub_strcmp (cid, "__grubui_stickman__") == 0)
++    *out = component;
++}
++
++static grub_uint64_t s_last_stick_tick_ms = 0;
++
++static void
++grubui_update_stickman (grub_gfxmenu_view_t view)
++{
++  grub_gui_component_t stick = 0;
++  struct grub_video_bitmap *bmp;
++  if (! view || ! view->canvas)
++    return;
++  if (view->theme_path)
++    grubui_config_load (view->theme_path);
++  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                grubui_find_stickman_visit, &stick);
++  if (! stick)
++    return;
++  bmp = grubui_stickman_render (grub_get_time_ms ());
++  grub_gui_image_set_borrowed_bitmap (stick, bmp);
++}
++
++void
++grub_gfxmenu_animate_tick (void *data)
++{
++  grub_gfxmenu_view_t view = data;
++  grub_gui_component_t stick = 0;
++  grub_video_rect_t bounds;
++  struct grub_video_bitmap *bmp;
++  grub_uint64_t now_ms;
++  unsigned int min_step_ms;
++  if (! view || ! view->canvas)
++    return;
++  if (view->theme_path)
++    grubui_config_load (view->theme_path);
++  now_ms = grub_get_time_ms ();
++
++  if (s_bg_pending && g_grubui_cfg.diag_enabled && view->theme_path
++      && view->menu && view->selected == s_bg_pending_selected
++      && view->selected >= 0 && view->selected < view->menu->size
++      && (now_ms - s_bg_pending_time_ms) >= 100)
++    {
++      struct grubui_preview_refs refs = { 0, 0, 0, 0, 0 };
++      grub_menu_entry_t entry = grub_menu_get_entry (view->menu, view->selected);
++      s_bg_pending = 0;
++      s_bg_pending_selected = -1;
++      grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                    grubui_find_preview_visit, &refs);
++      if (entry && refs.bg)
++        {
++          grub_video_rect_t bg_bounds;
++          struct grub_video_bitmap *bg_bmp;
++          grubui_resolve_component_bounds (view, refs.bg, &bg_bounds);
++          bg_bmp = grubui_get_diagonal_bg (view, entry,
++                                           bg_bounds.width, bg_bounds.height);
++          grub_gui_image_set_borrowed_bitmap (refs.bg, bg_bmp);
++          if (bg_bmp != s_last_bg_bmp)
++            {
++              s_last_bg_bmp = bg_bmp;
++              s_bg_dirty = 0;
++              grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++              grub_gfxmenu_view_redraw (view, &bg_bounds);
++              grub_video_swap_buffers ();
++              if (view->double_repaint)
++                {
++                  grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++                  grub_gfxmenu_view_redraw (view, &bg_bounds);
++                }
++            }
++        }
++    }
++
++  if (! g_grubui_cfg.stick_enabled)
++    return;
++  min_step_ms = (g_grubui_cfg.stick_fps > 0) ? (1000U / (unsigned int) g_grubui_cfg.stick_fps) : 16U;
++  if (s_last_stick_tick_ms != 0 && (now_ms - s_last_stick_tick_ms) < min_step_ms)
++    return;
++  s_last_stick_tick_ms = now_ms;
++  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                grubui_find_stickman_visit, &stick);
++  if (! stick)
++    return;
++  bmp = grubui_stickman_render (now_ms);
++  if (! bmp)
++    return;
++  grub_gui_image_set_borrowed_bitmap (stick, bmp);
++  stick->ops->get_bounds (stick, &bounds);
++  grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++  grub_gfxmenu_view_redraw (view, &bounds);
++  grub_video_swap_buffers ();
++  if (view->double_repaint)
++    {
++      grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
++      grub_gfxmenu_view_redraw (view, &bounds);
++    }
++}
++
+ /* Update any boot menu components with the current menu model and
+    theme path.  */
+ static void
+@@ -268,6 +1271,8 @@
+ {
+   grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
+                                 update_menu_visit, view);
++  update_grubui_preview (view);
++  grubui_update_stickman (view);
+ }
+ 
+ static void
+@@ -349,18 +1354,12 @@
+ 
+   init_background (view);
+ 
+-  /* Clear the screen; there may be garbage left over in video memory. */
+-  grub_video_fill_rect (grub_video_map_rgb (0, 0, 0),
+-                        view->screen.x, view->screen.y,
+-                        view->screen.width, view->screen.height);
+-  grub_video_swap_buffers ();
+-  if (view->double_repaint)
+-    grub_video_fill_rect (grub_video_map_rgb (0, 0, 0),
+-			  view->screen.x, view->screen.y,
+-			  view->screen.width, view->screen.height);
+-
+   refresh_menu_components (view);
++  s_bg_initial_draw = 1;
++  s_bg_pending = 0;
++  s_bg_pending_selected = -1;
+   update_menu_components (view);
++  s_bg_initial_draw = 0;
+ 
+   grub_video_set_area_status (GRUB_VIDEO_AREA_DISABLED);
+   grub_gfxmenu_view_redraw (view, &view->screen);
+@@ -374,16 +1373,55 @@
+ }
+ 
+ static void
++grubui_get_screen_bounds (grub_gui_component_t component,
++                         grub_video_rect_t *bounds)
++{
++  grub_gui_component_t p;
++  component->ops->get_bounds (component, bounds);
++  p = component->ops->get_parent
++      ? (grub_gui_component_t) component->ops->get_parent (component)
++      : 0;
++  while (p)
++    {
++      grub_video_rect_t pb;
++      if (p->ops && p->ops->get_bounds)
++        {
++          p->ops->get_bounds (p, &pb);
++          bounds->x += pb.x;
++          bounds->y += pb.y;
++        }
++      p = (p->ops && p->ops->get_parent)
++          ? (grub_gui_component_t) p->ops->get_parent (p)
++          : 0;
++    }
++}
++
++static void
+ redraw_menu_visit (grub_gui_component_t component,
+                    void *userdata)
+ {
+   grub_gfxmenu_view_t view;
++  const char *cid;
+   view = userdata;
+-  if (component->ops->is_instance (component, "list"))
++  cid = component->ops->get_id ? component->ops->get_id (component) : 0;
++  if (component->ops->is_instance (component, "list")
++      || (cid && grub_strncmp (cid, "VTOY_MENU_TIP_", 14) == 0))
+     {
+       grub_video_rect_t bounds;
+ 
+-      component->ops->get_bounds (component, &bounds);
++      grubui_get_screen_bounds (component, &bounds);
++      if (cid && grub_strncmp (cid, "VTOY_MENU_TIP_", 14) == 0)
++        {
++          unsigned max_w = (view->screen.width * 56) / 100;
++          if (bounds.x < 0)
++            bounds.x = 0;
++          if (bounds.y < 0)
++            bounds.y = 0;
++          if ((unsigned) bounds.x < max_w && bounds.x + bounds.width > (int) max_w)
++            bounds.width = max_w - bounds.x;
++          if (bounds.y + bounds.height > (int) view->screen.height)
++            bounds.height = view->screen.height - bounds.y;
++        }
+       grub_video_set_area_status (GRUB_VIDEO_AREA_ENABLED);
+       grub_gfxmenu_view_redraw (view, &bounds);
+     }
+@@ -391,31 +1429,21 @@
+ 
+ extern int g_menu_update_mode;
+ 
+-static void grub_gfxmenu_update_all(grub_gfxmenu_view_t view)
+-{
+-    grub_video_set_area_status(GRUB_VIDEO_AREA_DISABLED);
+-    grub_gfxmenu_view_redraw(view, &view->screen);
+-}
+-
+ void
+ grub_gfxmenu_redraw_menu (grub_gfxmenu_view_t view)
+ {
+   update_menu_components (view);
+ 
+-  if (g_menu_update_mode)
+-    grub_gfxmenu_update_all(view);
+-  else
+-    grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
+-                                  redraw_menu_visit, view);
+-  
++  grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                redraw_menu_visit, view);
++  redraw_grubui_preview (view);
++
+   grub_video_swap_buffers ();
+   if (view->double_repaint)
+     {
+-      if (g_menu_update_mode)
+-        grub_gfxmenu_update_all(view);
+-      else
+-        grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
+-				      redraw_menu_visit, view);
++      grub_gui_iterate_recursively ((grub_gui_component_t) view->canvas,
++                                    redraw_menu_visit, view);
++      redraw_grubui_preview (view);
+     }
+ }
+ 
+@@ -600,7 +1628,19 @@
+ static void
+ init_background (grub_gfxmenu_view_t view)
+ {
+-  if (view->scaled_desktop_image || (!view->raw_desktop_image))
++  if (view->scaled_desktop_image)
++    return;
++
++  if (s_cached_bg_bitmap && view->theme_path && s_cached_bg_theme
++      && grub_strcmp (view->theme_path, s_cached_bg_theme) == 0
++      && (int) view->screen.width == s_cached_bg_w
++      && (int) view->screen.height == s_cached_bg_h)
++    {
++      view->scaled_desktop_image = s_cached_bg_bitmap;
++      return;
++    }
++
++  if (!view->raw_desktop_image)
+     return;
+ 
+   struct grub_video_bitmap *scaled_bitmap;
+@@ -622,8 +1662,15 @@
+                                           view->desktop_image_h_align);
+   if (! scaled_bitmap)
+     return;
+-  view->scaled_desktop_image = scaled_bitmap;
+ 
++  if (s_cached_bg_bitmap)
++    grub_video_bitmap_destroy (s_cached_bg_bitmap);
++  grub_free (s_cached_bg_theme);
++  s_cached_bg_bitmap = scaled_bitmap;
++  s_cached_bg_theme = view->theme_path ? grub_strdup (view->theme_path) : 0;
++  s_cached_bg_w = (int) view->screen.width;
++  s_cached_bg_h = (int) view->screen.height;
++  view->scaled_desktop_image = scaled_bitmap;
+ }
+ 
+ /* FIXME: previously notifications were displayed in special case.
+diff -ruN a/grub-core/normal/menu.c b/grub-core/normal/menu.c
+--- a/grub-core/normal/menu.c	2026-12-29 23:27:28.823723782 -0300
++++ b/grub-core/normal/menu.c	2026-12-29 23:27:28.823568954 -0300
+@@ -797,11 +797,25 @@
+   else
+     clear_timeout ();
+ 
++  grub_uint64_t anim_time = grub_get_time_ms ();
++
+   while (1)
+     {
+       int c;
+       timeout = grub_menu_get_timeout ();
+ 
++      {
++        grub_uint64_t now = grub_get_time_ms ();
++        if (now - anim_time >= 16)
++          {
++            struct grub_menu_viewer *cur;
++            anim_time = now;
++            for (cur = viewers; cur; cur = cur->next)
++              if (cur->animate_tick)
++                cur->animate_tick (cur->data);
++          }
++      }
++
+       if (grub_normal_exit_level)
+ 	return -1;
+ 
+@@ -1165,7 +1179,26 @@
+       if (2 == e->argc && e->args && e->args[1] && grub_strncmp(e->args[1], "VTOY_RET", 8) == 0)
+         break;
+ 
+-      grub_cls ();
++      if (! e->submenu)
++        {
++          int is_vtoy_nav = 0;
++          if (g_ventoy_secondary_menu_on)
++            is_vtoy_nav = 1;
++          else if (e->id && grub_strncmp (e->id, "VID_", 4) == 0)
++            is_vtoy_nav = 1;
++          else if (e->args && e->args[1] &&
++                   (grub_strncmp (e->args[1], "VID_", 4) == 0 ||
++                    grub_strncmp (e->args[1], "VTOY_", 5) == 0))
++            is_vtoy_nav = 1;
++          else if (e->sourcecode &&
++                   (grub_strstr (e->sourcecode, "configfile") != 0 ||
++                    grub_strstr (e->sourcecode, "vt_dynamic_menu") != 0 ||
++                    grub_strstr (e->sourcecode, "vt_show_secondary_menu") != 0))
++            is_vtoy_nav = 1;
++
++          if (! is_vtoy_nav)
++            grub_cls ();
++        }
+ 
+       if (auto_boot)
+ 	grub_menu_execute_with_fallback (menu, e, autobooted,
+diff -ruN a/grub-core/ventoy/ventoy_cmd.c b/grub-core/ventoy/ventoy_cmd.c
+--- a/grub-core/ventoy/ventoy_cmd.c	2026-12-29 23:27:28.909857626 -0300
++++ b/grub-core/ventoy/ventoy_cmd.c	2026-12-29 23:27:28.909695667 -0300
+@@ -2195,6 +2195,15 @@
+ 
+ int ventoy_fill_data(grub_uint32_t buflen, char *buffer)
+ {
++    if (buffer && buflen > 0)
++    {
++        buffer[0] = '\0';
++    }
++    return 0;
++}
++
++static int __attribute__((unused)) ventoy_fill_data_unused_orig(grub_uint32_t buflen, char *buffer)
++{
+     int len = GRUB_UINT_MAX;
+     const char *value = NULL;
+     char name[32] = {0};
+@@ -2522,9 +2531,9 @@
+         else
+         {
+             vtoy_ssprintf(g_tree_script_buf, g_tree_script_pos,
+-                          "menuentry \"[%s/..]\" --class=\"vtoyret\" VTOY_RET {\n  "
++                          "menuentry \"Back\" --class=\"vtoyret\" VTOY_RET {\n  "
+                           "  echo 'return ...' \n"
+-                          "}\n", node->dir);
++                          "}\n");
+         }
+     }
+ 
+@@ -6310,27 +6319,27 @@
+ 
+     fsize = grub_strtoull(args[2], NULL, 10);
+ 
+-    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_NORMAL_MODE", "second_normal"); seldata[n++] = 1;
++    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_NORMAL_MODE", "vtoy_normal"); seldata[n++] = 1;
+ 
+     if (grub_strcmp(args[1], "Unix") != 0)
+     {
+         if (grub_strcmp(args[1], "Windows") == 0)
+         {
+-            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_WIMBOOT_MODE", "second_wimboot"); seldata[n++] = 2;
++            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_WIMBOOT_MODE", "vtoy_wimboot"); seldata[n++] = 2;
+         }
+         else
+         {
+-            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_GRUB2_MODE", "second_grub2"); seldata[n++] = 3;
++            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_GRUB2_MODE", "vtoy_grub2"); seldata[n++] = 3;
+         }
+ 
+         if (fsize <= VTOY_SIZE_1GB)
+         {
+-            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_MEMDISK_MODE", "second_memdisk"); seldata[n++] = 4;
++            vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_MEMDISK_MODE", "vtoy_memdisk"); seldata[n++] = 4;
+         }
+     }
+ 
+-    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_FILE_CHKSUM", "second_checksum"); seldata[n++] = 5;
+-    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_RETURN_PRV_NOESC", "second_return"); seldata[n++] = 6;
++    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_FILE_CHKSUM", "checksum_sha256"); seldata[n++] = 5;
++    vtoy_dummy_menuentry(cmd, pos, len, "$VTLANG_RETURN_PRV_NOESC", "vtoyret"); seldata[n++] = 6;
+ 
+     do {
+         grub_errno = GRUB_ERR_NONE;
+diff -ruN a/include/grub/gfxmenu_view.h b/include/grub/gfxmenu_view.h
+--- a/include/grub/gfxmenu_view.h	2026-12-29 23:27:28.910149314 -0300
++++ b/include/grub/gfxmenu_view.h	2026-12-29 23:27:28.910034509 -0300
+@@ -63,6 +63,8 @@
+ grub_gfxmenu_set_chosen_entry (int entry, void *data);
+ void
+ grub_gfxmenu_scroll_chosen_entry (void *data, int diren);
++void
++grub_gfxmenu_animate_tick (void *data);
+ 
+ grub_err_t grub_font_draw_string (const char *str,
+ 				  grub_font_t font,
+diff -ruN a/include/grub/icon_manager.h b/include/grub/icon_manager.h
+--- a/include/grub/icon_manager.h	2026-12-29 23:27:29.029609684 -0300
++++ b/include/grub/icon_manager.h	2026-12-29 23:27:28.910370206 -0300
+@@ -33,6 +33,8 @@
+                                                const char *path);
+ void grub_gfxmenu_icon_manager_set_icon_size (grub_gfxmenu_icon_manager_t mgr,
+                                               int width, int height);
++void grub_gfxmenu_icon_manager_set_subdir (grub_gfxmenu_icon_manager_t mgr,
++                                           const char *subdir);
+ struct grub_video_bitmap *
+ grub_gfxmenu_icon_manager_get_icon (grub_gfxmenu_icon_manager_t mgr,
+                                     grub_menu_entry_t entry);
+diff -ruN a/include/grub/menu_viewer.h b/include/grub/menu_viewer.h
+--- a/include/grub/menu_viewer.h	2026-12-29 23:27:28.910298285 -0300
++++ b/include/grub/menu_viewer.h	2026-12-29 23:27:28.910223458 -0300
+@@ -34,6 +34,7 @@
+   void (*scroll_chosen_entry) (void *data, int diren);
+   void (*print_timeout) (int timeout, void *data);
+   void (*clear_timeout) (void *data);
++  void (*animate_tick) (void *data);
+   void (*fini) (void *fini);
+ };
+ 
